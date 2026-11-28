@@ -1,11 +1,11 @@
 # Controle de Treinos API
 
-API REST em .NET 10 para mulheres que treinam sozinhas na academia registrarem cargas e repetições e consultarem a própria evolução. Não há front-end nesta etapa: a API é demonstrada pelo Swagger.
+API REST em .NET 10 em desenvolvimento para mulheres que treinam sozinhas na academia registrarem cargas e repetições e consultarem a própria evolução. Não há front-end: o cliente da API é o Swagger. Atualmente, o código oferece autenticação e gerenciamento de exercícios; treinos, sessões e consultas de evolução ainda estão planejados.
 
 ## Sumário
 
 - [Problema e público](#problema-e-público)
-- [MVP](#mvp)
+- [MVP planejado](#mvp-planejado)
 - [Extras](#extras)
 - [Tecnologias](#tecnologias)
 - [Como executar localmente](#como-executar-localmente)
@@ -18,7 +18,7 @@ API REST em .NET 10 para mulheres que treinam sozinhas na academia registrarem c
 
 ### Em três frases
 
-Mulheres que treinam sozinhas na academia, em geral iniciantes ou intermediárias, não têm um registro organizado das cargas e das repetições, e por isso não sabem de onde partir no próximo treino nem se estão evoluindo. Isso importa porque, sem uma referência objetiva de evolução, a motivação cai e os resultados estagnam. Esta API registra o que foi realmente executado em cada sessão e devolve a maior carga de cada exercício.
+Mulheres que treinam sozinhas na academia, em geral iniciantes ou intermediárias, não têm um registro organizado das cargas e das repetições, e por isso não sabem de onde partir no próximo treino nem se estão evoluindo. Isso importa porque, sem uma referência objetiva de evolução, a motivação cai e os resultados estagnam. O objetivo do projeto é registrar o que foi realmente executado em cada sessão e permitir consultar a evolução.
 
 ### Quem é a usuária
 
@@ -47,32 +47,40 @@ Os exercícios e a estrutura do treino (exercícios, ordem, repetições e carga
 
 <!-- REVISAR: respostas 2 e 4 foram deduzidas das personas e do enunciado; confirmar com o grupo. -->
 
-## MVP
+## MVP planejado
 
-O MVP é o menor conjunto de funcionalidades que resolve o problema de ponta a ponta, do cadastro até a consulta da maior carga. Para decidir o que entra, usamos a pergunta: **"sem esta funcionalidade, o problema continua sem solução?"**
+O MVP completo é o menor conjunto de funcionalidades que resolve o problema de ponta a ponta, do cadastro até a consulta da maior carga. A tabela diferencia o escopo planejado do que já está disponível no código.
 
-| Funcionalidade | Entra no MVP? | Justificativa |
-|---|---|---|
-| Cadastro e login com token | Sim | Sem conta e sem autenticação, não há como isolar os dados de cada usuária |
-| Cadastro de exercícios | Sim | O registro de carga precisa de exercícios para se referir |
-| Treino com séries | Sim | É o plano que a usuária segue e a base para registrar a sessão |
-| Registro de sessão | Sim | Sem registrar o que foi executado, não existe histórico nem maior carga |
-| Consulta da maior carga | Sim | É a informação que a usuária mais quer ver e resolve a falta de referência |
+| Funcionalidade | Faz parte do MVP? | Situação no código | Justificativa |
+|---|---|---|---|
+| Cadastro e login com token | Sim | Implementado | Sem conta e sem autenticação, não há como isolar os dados de cada usuária |
+| Cadastro de exercícios | Sim | Implementado | O registro de carga precisa de exercícios para se referir |
+| Treino com séries | Sim | Ainda não implementado | É o plano que a usuária segue e a base para registrar a sessão |
+| Registro de sessão | Sim | Ainda não implementado | Sem registrar o que foi executado, não existe histórico nem maior carga |
+| Consulta da maior carga | Sim | Ainda não implementado | É a informação que a usuária mais quer ver e resolve a falta de referência |
 
-### Regras que o MVP garante
+### O que já está implementado
 
-- A maior carga vem somente do que foi registrado, nunca do plano.
-- Editar o plano não altera sessões já registradas (plano e execução são independentes).
-- Séries não preenchidas ficam fora da conta.
-- Carga nunca é negativa (pode ser zero) e repetições vão de 1 a 100.
-- Uma sessão só aceita séries do próprio treino.
-- Exercício em uso em algum treino não pode ser excluído.
-- Cada usuária vê apenas os próprios dados.
-- E-mail é único e a senha tem no mínimo 8 caracteres, guardada apenas como hash.
+- Cadastro e login com JWT; e-mail único e senha com pelo menos 8 caracteres, armazenada como hash.
+- CRUD de exercícios autenticado, com dados isolados por usuária.
+- Validação do nome do exercício (2 a 60 caracteres) e do grupo muscular.
+- Exercício associado a um item de treino não pode ser excluído (resposta 409).
+
+Os modelos e tabelas de treinos e sessões existem, mas ainda não há endpoints para criar treinos, registrar sessões ou consultar cargas.
+
+### Regras previstas para treinos e sessões
+
+Estas regras fazem parte do escopo planejado, mas ainda não são oferecidas por endpoints:
+
+- A maior carga deve vir somente do que foi registrado, nunca do plano.
+- Editar o plano não deve alterar sessões já registradas.
+- Séries sem carga registrada devem ficar fora do histórico e do cálculo da maior carga.
+- Carga deve ser maior ou igual a zero e repetições devem ficar entre 1 e 100.
+- Uma sessão só deve aceitar séries do próprio treino.
 
 ## Extras
 
-Ficam para depois, porque sem eles o problema principal já está resolvido:
+Funcionalidades planejadas para depois do MVP e ainda não disponíveis:
 
 - Histórico por período, agrupado por semana (começando na segunda-feira) ou por mês, com número de sessões e maior carga de cada grupo.
 - Evolução da carga ao longo do tempo.
@@ -83,7 +91,7 @@ Ficam para depois, porque sem eles o problema principal já está resolvido:
 
 - .NET 10 e ASP.NET Core Web API (Controllers)
 - Arquitetura em camadas: Controller, Service e Repository
-- Entity Framework Core com migrations
+- Entity Framework Core com migrations e SQLite
 - Autenticação por token JWT
 - Swagger para documentação e demonstração
 - xUnit para testes automatizados
@@ -109,35 +117,37 @@ Ficam para depois, porque sem eles o problema principal já está resolvido:
 2. Configure os segredos. Nenhum segredo fica no repositório: use o `user-secrets` no ambiente local.
 
    ```bash
-   cd <pasta-do-projeto-da-api>
-   dotnet user-secrets init
-   dotnet user-secrets set "Jwt:Key" "uma-chave-longa-e-aleatoria-com-32-ou-mais-caracteres"
-   dotnet user-secrets set "ConnectionStrings:Default" "Data Source=treinos.db"
+   cd ControleTreinoApi
+   dotnet user-secrets set "Jwt:Key" "SUBSTITUA_POR_UMA_CHAVE_ALEATORIA_DE_32_CARACTERES_OU_MAIS"
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Data Source=treinos.db"
    ```
 
-   <!-- REVISAR: a string de conexão acima é de SQLite; ajustar se o grupo usar SQL Server ou MySQL. -->
+   O projeto já possui `UserSecretsId`, então não é necessário executar `dotnet user-secrets init`. Substitua o valor de exemplo de `Jwt:Key` por uma chave aleatória com pelo menos 32 caracteres.
 
-3. Volte para a raiz e restaure, compile e rode os testes:
+3. Volte para a raiz do repositório, restaure, compile e rode os testes:
 
    ```bash
    dotnet restore
-   dotnet build
-   dotnet test
+   dotnet build -c Release
+   dotnet test -c Release
    ```
 
-4. Aplique as migrations para criar o banco:
+4. Entre novamente na pasta da API e aplique as migrations:
 
    ```bash
-   dotnet ef database update --project <pasta-do-projeto-da-api>
+   cd ControleTreinoApi
+   dotnet ef database update
    ```
 
-5. Execute a API:
+   O SQLite cria o arquivo `treinos.db` no diretório de execução, neste caso `ControleTreinoApi`.
+
+5. Execute a API pelo perfil HTTP:
 
    ```bash
-   dotnet run --project <pasta-do-projeto-da-api>
+   dotnet run --launch-profile http
    ```
 
-6. Abra o Swagger no endereço exibido no terminal, normalmente `https://localhost:<porta>/swagger`.
+6. Abra o Swagger em http://localhost:5049/swagger.
 
 Os testes rodam com `dotnet test` e não dependem do banco publicado.
 
@@ -161,16 +171,17 @@ dotnet test -c Release --filter "Category=Unit"
 dotnet test -c Release --filter "Category=Integration"
 ```
 
-- `Unit`: regras de negócio, testadas no Service com repositório fake.
-- `Integration`: endpoints, verificando código de resposta e formato dos dados.
+- `Unit`: regras do serviço de exercícios, testadas com repositório fake, e validações de entrada.
+- `Integration`: endpoints existentes de exercícios, incluindo autenticação, isolamento, validação e códigos de resposta.
 
 ## Testar pelo Swagger
 
 ### Autenticação
 
-1. `POST /api/auth/cadastro` com nome, e-mail e senha (mínimo de 8 caracteres): deve responder 201.
-2. `POST /api/auth/login` com o mesmo e-mail e senha: copie o `token` da resposta.
-3. Clique em **Authorize** (cadeado no topo), cole o token e confirme. Sem token, as rotas protegidas respondem 401.
+1. `POST /api/auth/cadastro` com nome, e-mail e senha (mínimo de 8 caracteres): deve responder 201. E-mail já cadastrado responde 409.
+2. `POST /api/auth/login` com o mesmo e-mail e senha: deve responder 200. Copie o `token` da resposta; credenciais inválidas respondem 401.
+3. Clique em **Authorize** (cadeado no topo), cole o token e confirme.
+4. `GET /api/auth/eu` retorna o ID da usuária autenticada. Sem token ou com token inválido, as rotas protegidas respondem 401.
 
 ### Exercícios (`/api/exercicios`)
 
@@ -179,7 +190,7 @@ dotnet test -c Release --filter "Category=Integration"
 3. `GET /api/exercicios`: lista só os exercícios da usuária logada.
 4. `GET`, `PUT` e `DELETE` em `/api/exercicios/{id}`: devem responder 200, 200 e 204.
 5. Isolamento: cadastre uma segunda usuária, faça login com ela, clique em **Authorize** com o novo token e tente acessar o exercício da primeira. Deve responder 404, como se ele não existisse.
-6. Exercício que está em algum treino não pode ser excluído: o `DELETE` responde 409 pedindo para removê-lo dos treinos antes. Enquanto não houver endpoint de treinos, esse caso é verificado pelos testes automatizados.
+6. Exercício associado a um treino não pode ser excluído: o `DELETE` responde 409. Como ainda não há endpoint para criar treinos, esse caso é preparado diretamente no banco e verificado pelos testes automatizados.
 
 ## Diagrama das entidades
 
@@ -187,5 +198,6 @@ dotnet test -c Release --filter "Category=Integration"
 
 ## Documentação da API
 
+- Swagger local: http://localhost:5049/swagger (perfil `http`).
 - Swagger publicado: _link será adicionado após o deploy_
 - Tabela de rotas: _será adicionada junto com a documentação do Swagger_
