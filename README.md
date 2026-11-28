@@ -1,6 +1,6 @@
 # Controle de Treinos API
 
-API REST em .NET 10 em desenvolvimento para mulheres que treinam sozinhas na academia registrarem cargas e repetições e consultarem a própria evolução. Não há front-end: o cliente da API é o Swagger. Atualmente, o código oferece autenticação e gerenciamento de exercícios; treinos, sessões e consultas de evolução ainda estão planejados.
+API REST em .NET 10 para mulheres que treinam sozinhas na academia organizarem exercícios e treinos. Não há front-end: o cliente da API é o Swagger. O gerenciamento de sessões e as consultas de evolução ainda estão planejados.
 
 ## Sumário
 
@@ -55,7 +55,7 @@ O MVP completo é o menor conjunto de funcionalidades que resolve o problema de 
 |---|---|---|---|
 | Cadastro e login com token | Sim | Implementado | Sem conta e sem autenticação, não há como isolar os dados de cada usuária |
 | Cadastro de exercícios | Sim | Implementado | O registro de carga precisa de exercícios para se referir |
-| Treino com séries | Sim | Ainda não implementado | É o plano que a usuária segue e a base para registrar a sessão |
+| Treino com séries | Sim | Implementado | É o plano que a usuária segue e a base para registrar a sessão |
 | Registro de sessão | Sim | Ainda não implementado | Sem registrar o que foi executado, não existe histórico nem maior carga |
 | Consulta da maior carga | Sim | Ainda não implementado | É a informação que a usuária mais quer ver e resolve a falta de referência |
 
@@ -65,18 +65,20 @@ O MVP completo é o menor conjunto de funcionalidades que resolve o problema de 
 - CRUD de exercícios autenticado, com dados isolados por usuária.
 - Validação do nome do exercício (2 a 60 caracteres) e do grupo muscular.
 - Exercício associado a um item de treino não pode ser excluído (resposta 409).
+- CRUD de treinos autenticado, com nome, observações e séries ordenadas por exercício, repetições alvo e carga sugerida.
+- Validação de pelo menos uma série por treino, ordem única, carga sugerida não negativa e repetições de 1 a 100; exercícios de outra usuária não são aceitos.
+- Atualizar um treino substitui suas séries sem alterar sessões existentes; excluir o treino mantém as sessões e os registros associados.
 
-Os modelos e tabelas de treinos e sessões existem, mas ainda não há endpoints para criar treinos, registrar sessões ou consultar cargas.
+Os modelos e tabelas de sessões também existem, mas ainda não há endpoints para registrar sessões ou consultar cargas.
 
-### Regras previstas para treinos e sessões
+### Funcionalidades de sessões ainda planejadas
 
-Estas regras fazem parte do escopo planejado, mas ainda não são oferecidas por endpoints:
+Ainda não há endpoints para registrar a execução dos treinos. Para essa etapa, estão planejadas as seguintes regras:
 
 - A maior carga deve vir somente do que foi registrado, nunca do plano.
-- Editar o plano não deve alterar sessões já registradas.
 - Séries sem carga registrada devem ficar fora do histórico e do cálculo da maior carga.
-- Carga deve ser maior ou igual a zero e repetições devem ficar entre 1 e 100.
-- Uma sessão só deve aceitar séries do próprio treino.
+- Os registros de execução devem aceitar carga maior ou igual a zero e de 1 a 100 repetições.
+- Uma sessão só deve aceitar séries pertencentes ao próprio treino.
 
 ## Extras
 
@@ -149,8 +151,6 @@ Funcionalidades planejadas para depois do MVP e ainda não disponíveis:
 
 6. Abra o Swagger em http://localhost:5049/swagger.
 
-Os testes rodam com `dotnet test` e não dependem do banco publicado.
-
 ## Testes automatizados
 
 Os testes não dependem de banco publicado nem de user-secrets: os testes de endpoint sobem a API em memória com SQLite em memória.
@@ -171,8 +171,8 @@ dotnet test -c Release --filter "Category=Unit"
 dotnet test -c Release --filter "Category=Integration"
 ```
 
-- `Unit`: regras do serviço de exercícios, testadas com repositório fake, e validações de entrada.
-- `Integration`: endpoints existentes de exercícios, incluindo autenticação, isolamento, validação e códigos de resposta.
+- `Unit`: regras dos serviços de exercícios e treinos, testadas com repositórios fake, e validações de entrada.
+- `Integration`: endpoints de autenticação, exercícios e treinos, incluindo isolamento por usuária, validações e códigos de resposta.
 
 ## Testar pelo Swagger
 
@@ -190,7 +190,29 @@ dotnet test -c Release --filter "Category=Integration"
 3. `GET /api/exercicios`: lista só os exercícios da usuária logada.
 4. `GET`, `PUT` e `DELETE` em `/api/exercicios/{id}`: devem responder 200, 200 e 204.
 5. Isolamento: cadastre uma segunda usuária, faça login com ela, clique em **Authorize** com o novo token e tente acessar o exercício da primeira. Deve responder 404, como se ele não existisse.
-6. Exercício associado a um treino não pode ser excluído: o `DELETE` responde 409. Como ainda não há endpoint para criar treinos, esse caso é preparado diretamente no banco e verificado pelos testes automatizados.
+6. Associe um exercício a um treino por `POST /api/treinos` e tente excluí-lo: o `DELETE` responde 409. Depois de removê-lo do treino por `PUT`, a exclusão pode ser feita.
+
+### Treinos (`/api/treinos`)
+
+Todas as rotas de treinos exigem autenticação. Para criar um treino, envie ao menos uma série:
+
+```json
+{
+  "nome": "Treino A",
+  "observacoes": "Descanso de 60 segundos",
+  "series": [
+    { "exercicioId": 1, "ordem": 1, "repeticoesAlvo": 10, "cargaSugeridaKg": 40 },
+    { "exercicioId": 2, "ordem": 2, "repeticoesAlvo": 12, "cargaSugeridaKg": 30 }
+  ]
+}
+```
+
+1. `POST /api/treinos` cria o treino e responde 201.
+2. Treino sem séries, ordem duplicada, carga negativa ou repetições fora de 1 a 100 respondem 400, apontando o campo.
+3. `GET /api/treinos` lista os treinos da usuária; `GET /api/treinos/{id}` detalha um treino. Ambos respondem 200 e apresentam as séries em ordem.
+4. `PUT /api/treinos/{id}` atualiza o treino e substitui a lista de séries (200), sem alterar sessões já registradas.
+5. Treino ou exercício de outra usuária é tratado como inexistente (404).
+6. `DELETE /api/treinos/{id}` responde 204. Sessões e registros feitos a partir do treino são mantidos.
 
 ## Diagrama das entidades
 
