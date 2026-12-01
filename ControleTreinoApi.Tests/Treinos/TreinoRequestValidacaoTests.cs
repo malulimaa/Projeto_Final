@@ -68,6 +68,24 @@ public class TreinoRequestValidacaoTests
     }
 
     // ---------- Série: carga >= 0 ----------
+    [Theory]
+    [InlineData(1000.0)]   // limite máximo
+    public void Carga_no_teto_passa(double carga)
+    {
+        var serie = SerieValida();
+        serie.CargaSugeridaKg = carga;
+        Assert.False(TemErroNoCampo(Validar(serie), nameof(TreinoItemRequest.CargaSugeridaKg)));
+    }
+
+    [Theory]
+    [InlineData(1000.1)]
+    [InlineData(5000.0)]
+    public void Carga_acima_do_teto_falha(double carga)
+    {
+        var serie = SerieValida();
+        serie.CargaSugeridaKg = carga;
+        Assert.True(TemErroNoCampo(Validar(serie), nameof(TreinoItemRequest.CargaSugeridaKg)));
+    }
 
     [Theory]
     [InlineData(0.0)]    // zero vale (exercício sem peso)
