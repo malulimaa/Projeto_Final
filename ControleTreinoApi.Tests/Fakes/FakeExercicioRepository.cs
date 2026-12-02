@@ -8,6 +8,7 @@ public class FakeExercicioRepository : IExercicioRepository
 {
     private readonly List<Exercicio> _exercicios = [];
     private readonly HashSet<int> _idsEmUso = [];
+    private readonly List<RegistroSerieExecutada> _registros = [];
     private int _proximoId = 1;
 
     public bool DeleteFoiChamado { get; private set; }
@@ -51,4 +52,29 @@ public class FakeExercicioRepository : IExercicioRepository
     }
 
     public Task<bool> EmUsoAsync(int exercicioId) => Task.FromResult(_idsEmUso.Contains(exercicioId));
+
+    // Adiciona registros de execução para os testes.
+    public void SemearRegistro(RegistroSerieExecutada registro)
+    {
+        _registros.Add(registro);
+    }
+
+    public Task<RegistroSerieExecutada?> ObterMaiorCargaAsync(
+        int exercicioId, int usuarioId)
+    {
+        var registro = _registros
+            .Where(r =>
+                r.ExercicioId == exercicioId &&
+                _exercicios.Any(e =>
+                    e.Id == exercicioId &&
+                    e.UsuarioId == usuarioId) &&
+                r.Sessao != null &&
+                r.Sessao.UsuarioId == usuarioId)
+            .OrderByDescending(r => r.CargaKg)
+            .ThenByDescending(r => r.Sessao!.DataHora)
+            .ThenByDescending(r => r.Id)
+            .FirstOrDefault();
+
+        return Task.FromResult(registro);
+    }
 }

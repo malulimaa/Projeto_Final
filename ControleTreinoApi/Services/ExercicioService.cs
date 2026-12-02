@@ -56,6 +56,35 @@ public class ExercicioService(IExercicioRepository repository) : IExercicioServi
         await repository.DeleteAsync(exercicio);
     }
 
+    public async Task<MaiorCargaResponse> ObterMaiorCargaAsync(int id, int usuarioId)
+    {
+        var exercicio = await ObterDaUsuariaAsync(id, usuarioId);
+
+        var registro = await repository.ObterMaiorCargaAsync(id, usuarioId);
+
+        // Sem registro de execução, não retorna 0 kg.
+        if (registro is null)
+        {
+            return new MaiorCargaResponse(
+                exercicio.Id,
+                exercicio.Nome,
+                false,
+                null,
+                null,
+                "Ainda não há registro de carga para este exercício."
+            );
+        }
+
+        return new MaiorCargaResponse(
+            exercicio.Id,
+            exercicio.Nome,
+            true,
+            registro.CargaKg,
+            registro.Sessao!.DataHora,
+            null
+        );
+    }
+
     // Não existe ou é de outra usuária: mesma resposta, "como se não existisse".
     private async Task<Exercicio> ObterDaUsuariaAsync(int id, int usuarioId)
     {
