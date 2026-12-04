@@ -1,6 +1,6 @@
 # Controle de Treinos API
 
-API REST em .NET 10 para mulheres que treinam sozinhas na academia organizarem exercícios e treinos. Não há front-end: o cliente da API é o Swagger. O gerenciamento de sessões e as consultas de evolução ainda estão planejados.
+API REST em .NET 10 em desenvolvimento para mulheres que treinam sozinhas na academia registrarem cargas e repetições e consultarem a própria evolução. Não há front-end: o cliente da API é o Swagger. Atualmente, o código oferece autenticação e gerenciamento de exercícios; treinos, sessões e consultas de evolução ainda estão planejados.
 
 ## Sumário
 
