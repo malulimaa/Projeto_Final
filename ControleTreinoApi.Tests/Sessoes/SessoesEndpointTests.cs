@@ -614,4 +614,110 @@ public class SessoesEndpointTests(ApiFactory factory)
         Assert.Equal(10, registro.RepeticoesRealizadas);
         Assert.Equal(sessao.Series[0].Id, registro.Id);
     }
+
+    // ---------- Validação de séries nulas ----------
+
+    [Fact]
+    public async Task Post_com_lista_de_series_nula_responde_400()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var resposta = await client.PostAsJsonAsync(
+            Rota,
+            new SessaoRequest
+            {
+                TreinoId = treino.Id,
+                Series = null!
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+
+        var sessoes = await client
+            .GetFromJsonAsync<List<SessaoResponse>>(Rota);
+
+        Assert.NotNull(sessoes);
+        Assert.Empty(sessoes);
+    }
+
+    [Fact]
+    public async Task Post_com_elemento_nulo_responde_400()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var resposta = await client.PostAsJsonAsync(
+            Rota,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id),
+                null!));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+
+        var sessoes = await client
+            .GetFromJsonAsync<List<SessaoResponse>>(Rota);
+
+        Assert.NotNull(sessoes);
+        Assert.Empty(sessoes);
+    }
+
+    [Fact]
+    public async Task Registrar_com_lista_nula_responde_400()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10)));
+
+        var resposta = await client.PostAsJsonAsync<List<RegistroSerieRequest>?>(
+            $"{Rota}/{sessao.Id}/series", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+
+        var original = await client.GetFromJsonAsync<SessaoResponse>(
+            $"{Rota}/{sessao.Id}");
+
+        Assert.NotNull(original);
+
+        var registro = Assert.Single(original.Series);
+
+        Assert.Equal(sessao.Series[0], registro);
+    }
+
+    [Fact]
+    public async Task Registrar_com_elemento_nulo_responde_400()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10)));
+
+        var resposta = await client.PostAsJsonAsync(
+            $"{Rota}/{sessao.Id}/series",
+            new RegistroSerieRequest?[]
+            {
+                Serie(treino.Series[1].Id, 45, 8),
+                null
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+
+        var original = await client.GetFromJsonAsync<SessaoResponse>(
+            $"{Rota}/{sessao.Id}");
+
+        Assert.NotNull(original);
+
+        var registro = Assert.Single(original.Series);
+
+        Assert.Equal(sessao.Series[0], registro);
+    }
 }

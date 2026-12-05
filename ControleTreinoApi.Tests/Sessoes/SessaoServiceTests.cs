@@ -387,4 +387,82 @@ public class SessaoServiceTests
 
         Assert.Equal(40, registro.CargaKg);
     }
+
+    // ---------- Validação de séries nulas ----------
+
+    [Fact]
+    public async Task Criar_com_lista_de_series_nula_lanca_validacao()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var request = new SessaoRequest
+        {
+            TreinoId = treino.Id,
+            Series = null!
+        };
+
+        await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.CriarAsync(request, Ana));
+
+        Assert.False(_sessoes.AddFoiChamado);
+        Assert.Empty(_sessoes.Registros);
+    }
+
+    [Fact]
+    public async Task Criar_com_elemento_nulo_lanca_validacao()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var request = new SessaoRequest
+        {
+            TreinoId = treino.Id,
+            Series = [null!]
+        };
+
+        await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.CriarAsync(request, Ana));
+
+        Assert.False(_sessoes.AddFoiChamado);
+        Assert.Empty(_sessoes.Registros);
+    }
+
+    [Fact]
+    public async Task Registrar_com_lista_nula_lanca_validacao()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id
+            },
+            Ana);
+
+        await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.RegistrarSeriesAsync(
+                sessao.Id, null!, Ana));
+
+        Assert.False(_sessoes.AddRegistrosFoiChamado);
+        Assert.Empty(_sessoes.Registros);
+    }
+
+    [Fact]
+    public async Task Registrar_com_elemento_nulo_lanca_validacao()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id
+            },
+            Ana);
+
+        await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.RegistrarSeriesAsync(
+                sessao.Id, [null!], Ana));
+
+        Assert.False(_sessoes.AddRegistrosFoiChamado);
+        Assert.Empty(_sessoes.Registros);
+    }
 }

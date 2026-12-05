@@ -121,6 +121,14 @@ public class SessaoService(
         List<RegistroSerieExecutada> registrosExistentes,
         int usuarioId)
     {
+        // Não permite uma lista de séries nula.
+        if (series is null)
+        {
+            throw new ValidacaoException(
+                nameof(series),
+                "A lista de séries não pode ser nula.");
+        }
+
         var registros = new List<RegistroSerieExecutada>();
 
         var numerosRegistrados = registrosExistentes
@@ -129,6 +137,14 @@ public class SessaoService(
 
         foreach (var serie in series)
         {
+            // Não permite elementos nulos na lista de séries.
+            if (serie is null)
+            {
+                throw new ValidacaoException(
+                    nameof(series),
+                    "A série informada não pode ser nula.");
+            }
+
             var item = itens.FirstOrDefault(i =>
                 i.Id == serie.TreinoItemId &&
                 i.TreinoId == sessao.TreinoId &&
