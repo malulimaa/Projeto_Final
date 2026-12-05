@@ -31,6 +31,8 @@ builder.Services.AddScoped<IExercicioRepository, ExercicioRepository>();
 builder.Services.AddScoped<IExercicioService, ExercicioService>();
 builder.Services.AddScoped<ITreinoRepository, TreinoRepository>();
 builder.Services.AddScoped<ITreinoService, TreinoService>();
+builder.Services.AddScoped<ISessaoRepository, SessaoRepository>();
+builder.Services.AddScoped<ISessaoService, SessaoService>();
 
 // Autenticação por token
 builder.Services.AddJwtAuthentication(builder.Configuration);
