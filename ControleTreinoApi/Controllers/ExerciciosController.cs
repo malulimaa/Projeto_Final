@@ -47,6 +47,40 @@ public class ExerciciosController(IExercicioService exercicioService) : Controll
         }
     }
 
+    /// <summary>Consulta a maior carga executada em um exercício da usuária logada.</summary>
+    /// <remarks>
+    /// Considera apenas as cargas registradas nas séries executadas,
+    /// sem considerar as cargas planejadas nos treinos.
+    ///
+    /// Em caso de empate, retorna a data do registro mais recente.
+    ///
+    /// Se ainda não houver registro de execução, retorna uma mensagem
+    /// informativa, com carga e data nulas.
+    /// Uma carga de 0 kg registrada em uma execução é considerada válida.
+    /// </remarks>
+    /// <param name="id">Id do exercício.</param>
+    /// <response code="200">Maior carga registrada e sua data, ou informação de ausência de registro.</response>
+    /// <response code="401">Token ausente ou inválido.</response>
+    /// <response code="404">Exercício não existe ou não pertence à usuária.</response>
+    [HttpGet("{id:int}/maior-carga")]
+    [ProducesResponseType(typeof(MaiorCargaResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ObterMaiorCarga(int id)
+    {
+        try
+        {
+            var maiorCarga = await exercicioService.ObterMaiorCargaAsync(
+                id, User.ObterUsuarioId());
+
+            return Ok(maiorCarga);
+        }
+        catch (NaoEncontradoException ex)
+        {
+            return NotFound(new ProblemDetails { Title = ex.Message, Status = 404 });
+        }
+    }
+
     /// <summary>Cadastra um exercício para a usuária logada.</summary>
     /// <remarks>
     /// Exemplo:
