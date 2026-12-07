@@ -1,6 +1,6 @@
 # Controle de Treinos API
 
-API REST em .NET 10 em desenvolvimento para mulheres que treinam sozinhas na academia registrarem cargas e repetições e consultarem a própria evolução. Não há front-end: o cliente da API é o Swagger. Atualmente, o código oferece autenticação e gerenciamento de exercícios; treinos, sessões e consultas de evolução ainda estão planejados.
+API REST em .NET 10 para mulheres que treinam sozinhas na academia organizarem exercícios e treinos. Não há front-end: o cliente da API é o Swagger. O registro de sessões e as consultas de evolução ainda estão planejados.
 
 ## Sumário
 
@@ -66,23 +66,23 @@ O MVP completo é o menor conjunto de funcionalidades que resolve o problema de 
 - Validação do nome do exercício (2 a 60 caracteres) e do grupo muscular.
 - Exercício associado a um item de treino não pode ser excluído (resposta 409).
 - CRUD de treinos autenticado, com nome, observações e séries ordenadas por exercício, repetições alvo e carga sugerida.
-- Validação de pelo menos uma série por treino, ordem única, carga sugerida não negativa e repetições de 1 a 100; exercícios de outra usuária não são aceitos.
+- Validação de pelo menos uma série por treino, ordem única e positiva, repetições de 1 a 100 e carga sugerida de 0 a 1000 kg. Os exercícios precisam pertencer à usuária.
 - Atualizar um treino substitui suas séries sem alterar sessões existentes; excluir o treino mantém as sessões e os registros associados.
 
 Os modelos e tabelas de sessões também existem, mas ainda não há endpoints para registrar sessões ou consultar cargas.
 
-### Funcionalidades de sessões ainda planejadas
+### Regras previstas para sessões
 
 Ainda não há endpoints para registrar a execução dos treinos. Para essa etapa, estão planejadas as seguintes regras:
 
 - A maior carga deve vir somente do que foi registrado, nunca do plano.
 - Séries sem carga registrada devem ficar fora do histórico e do cálculo da maior carga.
-- Os registros de execução devem aceitar carga maior ou igual a zero e de 1 a 100 repetições.
-- Uma sessão só deve aceitar séries pertencentes ao próprio treino.
+- Carga executada deve ser maior ou igual a zero e as repetições devem ficar entre 1 e 100.
+- Uma sessão só deve aceitar séries do próprio treino.
 
 ## Extras
 
-Funcionalidades planejadas para depois do MVP e ainda não disponíveis:
+Funcionalidades planejadas para depois da conclusão do MVP e ainda não disponíveis:
 
 - Histórico por período, agrupado por semana (começando na segunda-feira) ou por mês, com número de sessões e maior carga de cada grupo.
 - Evolução da carga ao longo do tempo.
@@ -207,11 +207,11 @@ Todas as rotas de treinos exigem autenticação. Para criar um treino, envie ao 
 }
 ```
 
-1. `POST /api/treinos` cria o treino e responde 201.
-2. Treino sem séries, ordem duplicada, carga negativa ou repetições fora de 1 a 100 respondem 400, apontando o campo.
+1. `POST /api/treinos` cria o treino e responde 201 com o header `Location`.
+2. Treino sem séries, ordem menor que 1 ou duplicada, carga sugerida abaixo de 0 ou acima de 1000 kg, ou repetições fora de 1 a 100 respondem 400, apontando o campo.
 3. `GET /api/treinos` lista os treinos da usuária; `GET /api/treinos/{id}` detalha um treino. Ambos respondem 200 e apresentam as séries em ordem.
 4. `PUT /api/treinos/{id}` atualiza o treino e substitui a lista de séries (200), sem alterar sessões já registradas.
-5. Treino ou exercício de outra usuária é tratado como inexistente (404).
+5. Treino inexistente ou de outra usuária, ou série que referencia exercício de outra usuária, responde 404.
 6. `DELETE /api/treinos/{id}` responde 204. Sessões e registros feitos a partir do treino são mantidos.
 
 ## Diagrama das entidades
