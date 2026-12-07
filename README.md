@@ -120,11 +120,11 @@ Funcionalidades planejadas para depois da conclusão do MVP e ainda não dispon�
 
    ```bash
    cd ControleTreinoApi
-   dotnet user-secrets set "Jwt:Key" "gere-uma-chave-aleatoria-com-pelo-menos-32-caracteres"
+   dotnet user-secrets set "Jwt:Key" "SUBSTITUA_POR_UMA_CHAVE_ALEATORIA_DE_32_CARACTERES_OU_MAIS"
    dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Data Source=treinos.db"
    ```
 
-   O projeto já possui `UserSecretsId`, então não é necessário executar `dotnet user-secrets init`. O arquivo `treinos.db` será criado pelo SQLite no diretório de execução.
+   O projeto já possui `UserSecretsId`, então não é necessário executar `dotnet user-secrets init`. Substitua o valor de exemplo de `Jwt:Key` por uma chave aleatória com pelo menos 32 caracteres.
 
 3. Volte para a raiz do repositório, restaure, compile e rode os testes:
 
@@ -140,6 +140,8 @@ Funcionalidades planejadas para depois da conclusão do MVP e ainda não dispon�
    cd ControleTreinoApi
    dotnet ef database update
    ```
+
+   O SQLite cria o arquivo `treinos.db` no diretório de execução, neste caso `ControleTreinoApi`.
 
 5. Execute a API pelo perfil HTTP:
 
@@ -176,9 +178,10 @@ dotnet test -c Release --filter "Category=Integration"
 
 ### Autenticação
 
-1. `POST /api/auth/cadastro` com nome, e-mail e senha (mínimo de 8 caracteres): deve responder 201.
-2. `POST /api/auth/login` com o mesmo e-mail e senha: copie o `token` da resposta.
-3. Clique em **Authorize** (cadeado no topo), cole o token e confirme. Sem token, as rotas protegidas respondem 401.
+1. `POST /api/auth/cadastro` com nome, e-mail e senha (mínimo de 8 caracteres): deve responder 201. E-mail já cadastrado responde 409.
+2. `POST /api/auth/login` com o mesmo e-mail e senha: deve responder 200. Copie o `token` da resposta; credenciais inválidas respondem 401.
+3. Clique em **Authorize** (cadeado no topo), cole o token e confirme.
+4. `GET /api/auth/eu` retorna o ID da usuária autenticada. Sem token ou com token inválido, as rotas protegidas respondem 401.
 
 ### Exercícios (`/api/exercicios`)
 
