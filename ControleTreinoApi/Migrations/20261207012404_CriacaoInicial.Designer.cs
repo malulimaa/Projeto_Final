@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ControleTreinoApi.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261207011102_CriacaoInicial")]
+    [Migration("20261207012404_CriacaoInicial")]
     partial class CriacaoInicial
     {
         /// <inheritdoc />
