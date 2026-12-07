@@ -19,7 +19,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 // builder.Services.AddDbContext<AppDbContext>(options =>
 //     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddDbContext<AppDbContext>(options => 
-    options.UseSqlite(connectionString));
+    options.UseNpgsql(connectionString));
 
 
 // Services
@@ -67,13 +67,31 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+// Aplica as migrations pendentes ao iniciar a API.
+// Só roda no PostgreSQL: os testes usam SQLite em memória e criam o banco com EnsureCreated.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    if (db.Database.IsNpgsql())
+    {
+        db.Database.Migrate();
+    }
+}
+
 app.UseSwagger();
 app.UseSwaggerUI();
 
-app.UseHttpsRedirection();
+// No Render o HTTPS é tratado pela plataforma; a API recebe HTTP dentro do container.
+if (app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Quem abrir a raiz da API vai direto para o Swagger
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.MapControllers();
 

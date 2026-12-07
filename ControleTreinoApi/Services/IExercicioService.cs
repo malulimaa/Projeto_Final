@@ -9,4 +9,6 @@ public interface IExercicioService
     Task<ExercicioResponse> CriarAsync(ExercicioRequest request, int usuarioId);
     Task<ExercicioResponse> AtualizarAsync(int id, ExercicioRequest request, int usuarioId);
     Task ExcluirAsync(int id, int usuarioId);
+
+    Task<MaiorCargaResponse> ObterMaiorCargaAsync(int id, int usuarioId);
 }

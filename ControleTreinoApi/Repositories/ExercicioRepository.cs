@@ -51,4 +51,24 @@ public class ExercicioRepository : IExercicioRepository
 	{
 		return await _context.TreinoItems.AnyAsync(i => i.ExercicioId == exercicioId);
 	}
+
+	// Consulta a maior carga executada pela usuária.
+	// Em caso de empate, retorna o registro mais recente.
+	public async Task<RegistroSerieExecutada?> ObterMaiorCargaAsync(
+		int exercicioId, int usuarioId)
+	{
+		return await _context.RegistrosSerieExecutadas
+			.AsNoTracking()
+			.Include(r => r.Sessao)
+			.Where(r =>
+				r.ExercicioId == exercicioId &&
+				r.Exercicio != null &&
+				r.Exercicio.UsuarioId == usuarioId &&
+				r.Sessao != null &&
+				r.Sessao.UsuarioId == usuarioId)
+			.OrderByDescending(r => r.CargaKg)
+			.ThenByDescending(r => r.Sessao!.DataHora)
+			.ThenByDescending(r => r.Id)
+			.FirstOrDefaultAsync();
+	}
 }
