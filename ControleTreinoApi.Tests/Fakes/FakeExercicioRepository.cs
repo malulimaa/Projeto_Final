@@ -8,6 +8,7 @@ public class FakeExercicioRepository : IExercicioRepository
 {
     private readonly List<Exercicio> _exercicios = [];
     private readonly HashSet<int> _idsEmUso = [];
+    private RegistroSerieExecutada? _registroMaiorCarga;
     private int _proximoId = 1;
 
     public bool DeleteFoiChamado { get; private set; }
@@ -51,4 +52,16 @@ public class FakeExercicioRepository : IExercicioRepository
     }
 
     public Task<bool> EmUsoAsync(int exercicioId) => Task.FromResult(_idsEmUso.Contains(exercicioId));
+
+    // Define o registro que será retornado pelo fake.
+    public void SemearRegistro(RegistroSerieExecutada registro)
+    {
+        _registroMaiorCarga = registro;
+    }
+
+    public Task<RegistroSerieExecutada?> ObterMaiorCargaAsync(
+        int exercicioId, int usuarioId)
+    {
+        return Task.FromResult(_registroMaiorCarga);
+    }
 }
