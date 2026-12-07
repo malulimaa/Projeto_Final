@@ -36,6 +36,8 @@ public class SessaoService(
     public async Task<SessaoResponse> CriarAsync(
         SessaoRequest request, int usuarioId)
     {
+        ValidarListaSeries(request.Series);
+
         if (request.TreinoId is null || request.TreinoId <= 0)
         {
             throw new ValidacaoException(
@@ -70,12 +72,13 @@ public class SessaoService(
         List<RegistroSerieRequest> series,
         int usuarioId)
     {
+        ValidarListaSeries(series);
+
         var sessao = await ObterDaUsuariaAsync(id, usuarioId);
 
         if (sessao.TreinoId is null)
         {
-            throw new ValidacaoException(
-                nameof(series),
+            throw new NaoEncontradoException(
                 "O treino desta sessão não está mais disponível.");
         }
 
@@ -114,6 +117,28 @@ public class SessaoService(
                 "Sessão não encontrada.");
     }
 
+    // Valida a lista antes de consultar o banco de dados.
+    private static void ValidarListaSeries(
+        List<RegistroSerieRequest> series)
+    {
+        if (series is null)
+        {
+            throw new ValidacaoException(
+                "Series",
+                "A lista de séries não pode ser nula.");
+        }
+
+        for (var indice = 0; indice < series.Count; indice++)
+        {
+            if (series[indice] is null)
+            {
+                throw new ValidacaoException(
+                    $"Series[{indice}]",
+                    "A série informada não pode ser nula.");
+            }
+        }
+    }
+
     private static List<RegistroSerieExecutada> CriarRegistros(
         Sessao sessao,
         List<RegistroSerieRequest> series,
@@ -121,29 +146,16 @@ public class SessaoService(
         List<RegistroSerieExecutada> registrosExistentes,
         int usuarioId)
     {
-        // Não permite uma lista de séries nula.
-        if (series is null)
-        {
-            throw new ValidacaoException(
-                nameof(series),
-                "A lista de séries não pode ser nula.");
-        }
-
         var registros = new List<RegistroSerieExecutada>();
 
         var numerosRegistrados = registrosExistentes
             .Select(r => r.NumeroSerie)
             .ToHashSet();
 
-        foreach (var serie in series)
+        for (var indice = 0; indice < series.Count; indice++)
         {
-            // Não permite elementos nulos na lista de séries.
-            if (serie is null)
-            {
-                throw new ValidacaoException(
-                    nameof(series),
-                    "A série informada não pode ser nula.");
-            }
+            var serie = series[indice];
+            var campo = $"Series[{indice}]";
 
             var item = itens.FirstOrDefault(i =>
                 i.Id == serie.TreinoItemId &&
@@ -154,7 +166,7 @@ public class SessaoService(
             if (item is null)
             {
                 throw new ValidacaoException(
-                    nameof(series),
+                    $"{campo}.TreinoItemId",
                     "A série informada não pertence ao treino.");
             }
 
@@ -166,34 +178,42 @@ public class SessaoService(
             }
 
             // Não permite registros parcialmente preenchidos.
-            if (serie.CargaKg is null ||
-                serie.RepeticoesRealizadas is null)
+            if (serie.CargaKg is null)
             {
                 throw new ValidacaoException(
-                    nameof(series),
-                    "Informe a carga e as repetições realizadas.");
+                    $"{campo}.CargaKg",
+                    "Informe a carga realizada.");
             }
 
-            if (!double.IsFinite(serie.CargaKg.Value) ||
-                serie.CargaKg.Value < 0)
+            if (serie.RepeticoesRealizadas is null)
             {
                 throw new ValidacaoException(
-                    nameof(serie.CargaKg),
-                    "A carga deve ser um número válido maior ou igual a zero.");
+                    $"{campo}.RepeticoesRealizadas",
+                    "Informe as repetições realizadas.");
+            }
+
+            // Utiliza o mesmo limite da carga planejada.
+            if (!double.IsFinite(serie.CargaKg.Value) ||
+                serie.CargaKg.Value < 0 ||
+                serie.CargaKg.Value > LimitesDeCarga.MaximoKg)
+            {
+                throw new ValidacaoException(
+                    $"{campo}.CargaKg",
+                    $"A carga deve ser um número válido entre 0 e {LimitesDeCarga.MaximoKg} kg.");
             }
 
             if (serie.RepeticoesRealizadas.Value < 1 ||
                 serie.RepeticoesRealizadas.Value > 100)
             {
                 throw new ValidacaoException(
-                    nameof(serie.RepeticoesRealizadas),
+                    $"{campo}.RepeticoesRealizadas",
                     "As repetições devem estar entre 1 e 100.");
             }
 
             if (!numerosRegistrados.Add(item.Ordem))
             {
                 throw new ValidacaoException(
-                    nameof(series),
+                    $"{campo}.TreinoItemId",
                     $"A série {item.Ordem} já foi registrada nesta sessão.");
             }
 

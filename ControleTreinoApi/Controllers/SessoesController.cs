@@ -1,3 +1,4 @@
+
 using ControleTreinoApi.Dtos;
 using ControleTreinoApi.Exceptions;
 using ControleTreinoApi.Extensions;
@@ -14,6 +15,14 @@ namespace ControleTreinoApi.Controllers;
 public class SessoesController(ISessaoService sessaoService) : ControllerBase
 {
     /// <summary>Lista as sessões de treino da usuária logada.</summary>
+    /// <remarks>
+    /// Retorna somente as sessões da usuária autenticada,
+    /// incluindo as séries efetivamente executadas.
+    ///
+    /// Sessões sem registros também são retornadas.
+    /// A edição ou exclusão de um treino não altera
+    /// os registros já realizados.
+    /// </remarks>
     /// <response code="200">Lista de sessões (pode ser vazia).</response>
     /// <response code="401">Token ausente ou inválido.</response>
     [HttpGet]
@@ -28,6 +37,13 @@ public class SessoesController(ISessaoService sessaoService) : ControllerBase
     }
 
     /// <summary>Consulta uma sessão e suas séries executadas.</summary>
+    /// <remarks>
+    /// Retorna os registros efetivamente realizados na sessão,
+    /// independentemente de alterações posteriores no planejamento.
+    ///
+    /// Caso o treino tenha sido excluído, a sessão continua
+    /// disponível para consulta, com treinoId nulo.
+    /// </remarks>
     /// <param name="id">Id da sessão.</param>
     /// <response code="200">Sessão encontrada.</response>
     /// <response code="401">Token ausente ou inválido.</response>
@@ -74,11 +90,30 @@ public class SessoesController(ISessaoService sessaoService) : ControllerBase
     ///         ]
     ///     }
     ///
-    /// Séries sem carga e repetições preenchidas não são gravadas.
-    /// Carga de 0 kg é válida quando efetivamente executada.
+    /// Para iniciar uma sessão sem registros:
+    ///
+    ///     {
+    ///         "treinoId": 1,
+    ///         "series": []
+    ///     }
+    ///
+    /// Regras de registro:
+    ///
+    /// - As séries devem pertencer ao treino informado.
+    /// - A carga deve estar entre 0 e 1000 kg.
+    /// - As repetições devem estar entre 1 e 100.
+    /// - Carga de 0 kg é válida quando efetivamente executada.
+    /// - Séries sem carga e repetições não são persistidas.
+    /// - Séries parcialmente preenchidas são recusadas.
+    /// - Séries duplicadas são recusadas.
+    /// - Listas e elementos nulos são recusados.
+    ///
+    /// Caso algum registro seja inválido, a sessão não é criada.
+    /// Os erros de validação identificam os campos inválidos,
+    /// incluindo o índice da série quando aplicável.
     /// </remarks>
     /// <response code="201">Sessão criada.</response>
-    /// <response code="400">Dados inválidos ou série de outro treino.</response>
+    /// <response code="400">Dados inválidos, séries duplicadas ou pertencentes a outro treino.</response>
     /// <response code="401">Token ausente ou inválido.</response>
     /// <response code="404">Treino inexistente ou de outra usuária.</response>
     [HttpPost]
@@ -114,7 +149,8 @@ public class SessoesController(ISessaoService sessaoService) : ControllerBase
 
     /// <summary>Acrescenta séries executadas a uma sessão existente.</summary>
     /// <remarks>
-    /// Permite registrar as séries aos poucos, durante o treino.
+    /// Permite registrar as séries aos poucos, durante o treino,
+    /// preservando os registros realizados anteriormente.
     ///
     /// Exemplo:
     ///
@@ -127,18 +163,32 @@ public class SessoesController(ISessaoService sessaoService) : ControllerBase
     ///         }
     ///     ]
     ///
-    /// Séries já registradas não podem ser duplicadas.
-    /// Séries de outro treino são recusadas.
-    /// Séries não preenchidas não são persistidas.
-    /// As repetições devem estar entre 1 e 100.
-    /// A carga deve ser maior ou igual a zero.
+    /// Regras de registro:
+    ///
+    /// - Séries já registradas não podem ser duplicadas.
+    /// - Séries de outro treino são recusadas.
+    /// - Séries sem carga e repetições não são persistidas.
+    /// - Séries parcialmente preenchidas são recusadas.
+    /// - A carga deve estar entre 0 e 1000 kg.
+    /// - As repetições devem estar entre 1 e 100.
+    /// - Listas e elementos nulos são recusados.
+    ///
+    /// Caso algum registro seja inválido, nenhum novo registro
+    /// da solicitação é salvo e o histórico anterior é preservado.
+    ///
+    /// Se o treino tiver sido excluído, não será possível
+    /// acrescentar novas séries à sessão, mas os registros
+    /// anteriores continuam disponíveis para consulta.
+    ///
+    /// Os erros de validação identificam os campos inválidos,
+    /// incluindo o índice da série quando aplicável.
     /// </remarks>
     /// <param name="id">Id da sessão.</param>
     /// <param name="series">Séries executadas.</param>
     /// <response code="200">Sessão com os registros atualizados.</response>
-    /// <response code="400">Dados inválidos ou séries duplicadas.</response>
+    /// <response code="400">Dados inválidos, séries duplicadas ou pertencentes a outro treino.</response>
     /// <response code="401">Token ausente ou inválido.</response>
-    /// <response code="404">Sessão ou treino inexistente ou de outra usuária.</response>
+    /// <response code="404">Sessão ou treino inexistente, excluído ou de outra usuária.</response>
     [HttpPost("{id:int}/series")]
     [ProducesResponseType(typeof(SessaoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]

@@ -1,3 +1,4 @@
+
 using ControleTreinoApi.Dtos;
 using ControleTreinoApi.Exceptions;
 using ControleTreinoApi.Services;
@@ -465,4 +466,358 @@ public class SessaoServiceTests
         Assert.False(_sessoes.AddRegistrosFoiChamado);
         Assert.Empty(_sessoes.Registros);
     }
+
+    // ---------- Validações detalhadas ----------
+
+    [Fact]
+    public async Task Criar_valida_lista_nula_antes_de_consultar_treino()
+    {
+        var request = new SessaoRequest
+        {
+            TreinoId = 999,
+            Series = null!
+        };
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.CriarAsync(request, Ana));
+
+        Assert.Equal("Series", ex.Campo);
+        Assert.False(_sessoes.AddFoiChamado);
+    }
+
+    [Fact]
+    public async Task Registrar_valida_lista_nula_antes_de_consultar_sessao()
+    {
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.RegistrarSeriesAsync(
+                999, null!, Ana));
+
+        Assert.Equal("Series", ex.Campo);
+        Assert.False(_sessoes.AddRegistrosFoiChamado);
+    }
+
+    [Fact]
+    public async Task Criar_identifica_indice_do_elemento_nulo()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var request = new SessaoRequest
+        {
+            TreinoId = treino.Id,
+            Series =
+            [
+                Serie(treino.Series[0].Id),
+                null!
+            ]
+        };
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.CriarAsync(request, Ana));
+
+        Assert.Equal("Series[1]", ex.Campo);
+        Assert.False(_sessoes.AddFoiChamado);
+        Assert.Empty(_sessoes.Registros);
+    }
+
+    [Theory]
+    [InlineData(null, 10, "Series[0].CargaKg")]
+    [InlineData(40.0, null, "Series[0].RepeticoesRealizadas")]
+    [InlineData(-1.0, 10, "Series[0].CargaKg")]
+    [InlineData(40.0, 101, "Series[0].RepeticoesRealizadas")]
+    public async Task Criar_identifica_campo_invalido(
+        double? carga,
+        int? repeticoes,
+        string campoEsperado)
+    {
+        var treino = await CriarTreinoAsync();
+
+        var request = new SessaoRequest
+        {
+            TreinoId = treino.Id,
+            Series =
+            [
+                Serie(treino.Series[0].Id, carga, repeticoes)
+            ]
+        };
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.CriarAsync(request, Ana));
+
+        Assert.Equal(campoEsperado, ex.Campo);
+        Assert.False(_sessoes.AddFoiChamado);
+    }
+
+    [Fact]
+    public async Task Criar_identifica_serie_de_outro_treino()
+    {
+        var treino = await CriarTreinoAsync();
+        var outroTreino = await CriarTreinoAsync();
+
+        var request = new SessaoRequest
+        {
+            TreinoId = treino.Id,
+            Series =
+            [
+                Serie(treino.Series[0].Id),
+                Serie(outroTreino.Series[0].Id)
+            ]
+        };
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.CriarAsync(request, Ana));
+
+        Assert.Equal("Series[1].TreinoItemId", ex.Campo);
+        Assert.False(_sessoes.AddFoiChamado);
+        Assert.Empty(_sessoes.Registros);
+    }
+
+    [Fact]
+    public async Task Criar_identifica_serie_duplicada()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var request = new SessaoRequest
+        {
+            TreinoId = treino.Id,
+            Series =
+            [
+                Serie(treino.Series[0].Id),
+                Serie(treino.Series[0].Id)
+            ]
+        };
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.CriarAsync(request, Ana));
+
+        Assert.Equal("Series[1].TreinoItemId", ex.Campo);
+        Assert.False(_sessoes.AddFoiChamado);
+        Assert.Empty(_sessoes.Registros);
+    }
+
+    // ---------- Isolamento entre usuárias ----------
+
+    [Fact]
+    public async Task Listar_retorna_apenas_sessoes_da_usuaria()
+    {
+        var treinoAna = await CriarTreinoAsync(Ana);
+        var treinoBia = await CriarTreinoAsync(Bia);
+
+        var sessaoAna = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treinoAna.Id,
+                Series =
+                [
+                    Serie(treinoAna.Series[0].Id, 40, 10)
+                ]
+            },
+            Ana);
+
+        await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treinoBia.Id,
+                Series =
+                [
+                    Serie(treinoBia.Series[0].Id, 60, 8)
+                ]
+            },
+            Bia);
+
+        var sessoes = await _service.ListarAsync(Ana);
+
+        var sessao = Assert.Single(sessoes);
+
+        Assert.Equal(sessaoAna.Id, sessao.Id);
+
+        var registro = Assert.Single(sessao.Series);
+
+        Assert.Equal(40, registro.CargaKg);
+    }
+
+    [Fact]
+    public async Task Obter_sessao_de_outra_usuaria_lanca_nao_encontrado()
+    {
+        var treino = await CriarTreinoAsync(Bia);
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id
+            },
+            Bia);
+
+        await Assert.ThrowsAsync<NaoEncontradoException>(
+            () => _service.ObterAsync(sessao.Id, Ana));
+    }
+
+    [Fact]
+    public async Task Registrar_series_em_sessao_de_outra_usuaria_lanca_nao_encontrado()
+    {
+        var treino = await CriarTreinoAsync(Bia);
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id
+            },
+            Bia);
+
+        await Assert.ThrowsAsync<NaoEncontradoException>(
+            () => _service.RegistrarSeriesAsync(
+                sessao.Id,
+                [Serie(treino.Series[0].Id)],
+                Ana));
+
+        Assert.False(_sessoes.AddRegistrosFoiChamado);
+        Assert.Empty(_sessoes.Registros);
+    }
+
+    [Fact]
+    public async Task Registrar_series_com_treino_excluido_lanca_nao_encontrado()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id
+            },
+            Ana);
+
+        var sessaoSalva = Assert.Single(_sessoes.Sessoes);
+
+        sessaoSalva.TreinoId = null;
+
+        await Assert.ThrowsAsync<NaoEncontradoException>(
+            () => _service.RegistrarSeriesAsync(
+                sessao.Id,
+                [Serie(treino.Series[0].Id)],
+                Ana));
+
+        Assert.False(_sessoes.AddRegistrosFoiChamado);
+    }
+
+    // ---------- Limite máximo de carga ----------
+
+    [Theory]
+    [InlineData(LimitesDeCarga.MaximoKg - 0.01)]
+    [InlineData(LimitesDeCarga.MaximoKg)]
+    public async Task Criar_aceita_carga_dentro_do_limite_maximo(
+        double carga)
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id,
+                Series =
+                [
+                    Serie(treino.Series[0].Id, carga, 10)
+                ]
+            },
+            Ana);
+
+        var registro = Assert.Single(sessao.Series);
+
+        Assert.Equal(carga, registro.CargaKg);
+        Assert.True(_sessoes.AddFoiChamado);
+        Assert.Single(_sessoes.Registros);
+    }
+
+    [Theory]
+    [InlineData(LimitesDeCarga.MaximoKg + 0.01)]
+    [InlineData(4000000.0)]
+    public async Task Criar_rejeita_carga_acima_do_limite_maximo(
+        double carga)
+    {
+        var treino = await CriarTreinoAsync();
+
+        var request = new SessaoRequest
+        {
+            TreinoId = treino.Id,
+            Series =
+            [
+                Serie(treino.Series[0].Id, carga, 10)
+            ]
+        };
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.CriarAsync(request, Ana));
+
+        Assert.Equal("Series[0].CargaKg", ex.Campo);
+        Assert.False(_sessoes.AddFoiChamado);
+        Assert.Empty(_sessoes.Sessoes);
+        Assert.Empty(_sessoes.Registros);
+    }
+
+    [Fact]
+    public async Task Registrar_aceita_carga_no_limite_maximo()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id
+            },
+            Ana);
+
+        var atualizada = await _service.RegistrarSeriesAsync(
+            sessao.Id,
+            [
+                Serie(
+                    treino.Series[0].Id,
+                    LimitesDeCarga.MaximoKg,
+                    10)
+            ],
+            Ana);
+
+        var registro = Assert.Single(atualizada.Series);
+
+        Assert.Equal(
+            LimitesDeCarga.MaximoKg,
+            registro.CargaKg);
+
+        Assert.True(_sessoes.AddRegistrosFoiChamado);
+    }
+
+    [Theory]
+    [InlineData(LimitesDeCarga.MaximoKg + 0.01)]
+    [InlineData(4000000.0)]
+    public async Task Registrar_rejeita_carga_acima_do_limite_e_preserva_historico(
+        double carga)
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id,
+                Series =
+                [
+                    Serie(treino.Series[0].Id, 40, 10)
+                ]
+            },
+            Ana);
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.RegistrarSeriesAsync(
+                sessao.Id,
+                [
+                    Serie(treino.Series[1].Id, carga, 8)
+                ],
+                Ana));
+
+        Assert.Equal("Series[0].CargaKg", ex.Campo);
+        Assert.False(_sessoes.AddRegistrosFoiChamado);
+
+        var registro = Assert.Single(_sessoes.Registros);
+
+        Assert.Equal(40, registro.CargaKg);
+        Assert.Equal(10, registro.RepeticoesRealizadas);
+    }
+
+
 }

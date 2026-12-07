@@ -125,7 +125,9 @@ public class SessaoRequestValidacaoTests
     [InlineData(0.0)]
     [InlineData(0.5)]
     [InlineData(40.0)]
-    public void Carga_zero_ou_positiva_passa(double carga)
+    [InlineData(LimitesDeCarga.MaximoKg - 0.01)]
+    [InlineData(LimitesDeCarga.MaximoKg)]
+    public void Carga_dentro_do_limite_passa(double carga)
     {
         var serie = SerieValida();
         serie.CargaKg = carga;
@@ -139,6 +141,19 @@ public class SessaoRequestValidacaoTests
     [InlineData(-5.0)]
     [InlineData(-0.1)]
     public void Carga_negativa_falha(double carga)
+    {
+        var serie = SerieValida();
+        serie.CargaKg = carga;
+
+        Assert.True(TemErroNoCampo(
+            Validar(serie),
+            nameof(RegistroSerieRequest.CargaKg)));
+    }
+
+    [Theory]
+    [InlineData(LimitesDeCarga.MaximoKg + 0.01)]
+    [InlineData(4000000.0)]
+    public void Carga_acima_do_limite_falha(double carga)
     {
         var serie = SerieValida();
         serie.CargaKg = carga;

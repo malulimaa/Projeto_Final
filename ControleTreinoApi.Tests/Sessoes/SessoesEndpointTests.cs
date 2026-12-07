@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using ControleTreinoApi.Data;
 using ControleTreinoApi.Dtos;
 using ControleTreinoApi.Tests.Infra;
@@ -104,6 +105,35 @@ public class SessoesEndpointTests(ApiFactory factory)
 
         return (await resposta.Content
             .ReadFromJsonAsync<SessaoResponse>())!;
+    }
+
+    private static async Task AssertErroAsync(
+        HttpResponseMessage resposta,
+        string campo,
+        string? mensagem = null)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+
+        using var json = JsonDocument.Parse(
+            await resposta.Content.ReadAsStringAsync());
+
+        var erros = json.RootElement.GetProperty("errors");
+
+        var erro = Assert.Single(
+            erros.EnumerateObject(),
+            e => string.Equals(
+                e.Name,
+                campo,
+                StringComparison.OrdinalIgnoreCase));
+
+        Assert.NotEmpty(erro.Value.EnumerateArray());
+
+        if (mensagem is not null)
+        {
+            Assert.Contains(
+                erro.Value.EnumerateArray(),
+                e => e.GetString() == mensagem);
+        }
     }
 
     // ---------- Autenticação ----------
@@ -260,7 +290,10 @@ public class SessoesEndpointTests(ApiFactory factory)
                 Serie(treinoA.Series[0].Id),
                 Serie(treinoB.Series[0].Id)));
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        await AssertErroAsync(
+            resposta,
+            "Series[1].TreinoItemId",
+            "A série informada não pertence ao treino.");
 
         var sessoes = await client
             .GetFromJsonAsync<List<SessaoResponse>>(Rota);
@@ -280,7 +313,9 @@ public class SessoesEndpointTests(ApiFactory factory)
                 treino.Id,
                 Serie(treino.Series[0].Id, -5, 10)));
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        await AssertErroAsync(
+            resposta,
+            "Series[0].CargaKg");
     }
 
     [Theory]
@@ -299,7 +334,9 @@ public class SessoesEndpointTests(ApiFactory factory)
                 treino.Id,
                 Serie(treino.Series[0].Id, 40, repeticoes)));
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        await AssertErroAsync(
+            resposta,
+            "Series[0].RepeticoesRealizadas");
     }
 
     [Theory]
@@ -318,7 +355,20 @@ public class SessoesEndpointTests(ApiFactory factory)
                 treino.Id,
                 Serie(treino.Series[0].Id, carga, repeticoes)));
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        if (carga is null)
+        {
+            await AssertErroAsync(
+                resposta,
+                "Series[0].CargaKg",
+                "Informe a carga realizada.");
+        }
+        else
+        {
+            await AssertErroAsync(
+                resposta,
+                "Series[0].RepeticoesRealizadas",
+                "Informe as repetições realizadas.");
+        }
     }
 
     [Fact]
@@ -334,7 +384,10 @@ public class SessoesEndpointTests(ApiFactory factory)
                 Serie(treino.Series[0].Id, 40, 10),
                 Serie(treino.Series[0].Id, 45, 8)));
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        await AssertErroAsync(
+            resposta,
+            "Series[1].TreinoItemId",
+            "A série 1 já foi registrada nesta sessão.");
     }
 
     [Fact]
@@ -406,7 +459,10 @@ public class SessoesEndpointTests(ApiFactory factory)
                 Serie(treino.Series[0].Id, 60, 8)
             });
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        await AssertErroAsync(
+            resposta,
+            "Series[0].TreinoItemId",
+            "A série 1 já foi registrada nesta sessão.");
 
         var original = await client.GetFromJsonAsync<SessaoResponse>(
             $"{Rota}/{sessao.Id}");
@@ -631,7 +687,7 @@ public class SessoesEndpointTests(ApiFactory factory)
                 Series = null!
             });
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        await AssertErroAsync(resposta, "Series");
 
         var sessoes = await client
             .GetFromJsonAsync<List<SessaoResponse>>(Rota);
@@ -653,7 +709,10 @@ public class SessoesEndpointTests(ApiFactory factory)
                 Serie(treino.Series[0].Id),
                 null!));
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        await AssertErroAsync(
+            resposta,
+            "Series[1]",
+            "A série informada não pode ser nula.");
 
         var sessoes = await client
             .GetFromJsonAsync<List<SessaoResponse>>(Rota);
@@ -678,6 +737,21 @@ public class SessoesEndpointTests(ApiFactory factory)
             $"{Rota}/{sessao.Id}/series", null);
 
         Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+
+        using var json = JsonDocument.Parse(
+            await resposta.Content.ReadAsStringAsync());
+
+        var erros = json.RootElement.GetProperty("errors");
+
+        Assert.Contains(
+            erros.EnumerateObject(),
+            e =>
+                (string.Equals(
+                    e.Name,
+                    "series",
+                    StringComparison.OrdinalIgnoreCase)
+                    || e.Name == "")
+                && e.Value.GetArrayLength() > 0);
 
         var original = await client.GetFromJsonAsync<SessaoResponse>(
             $"{Rota}/{sessao.Id}");
@@ -709,7 +783,10 @@ public class SessoesEndpointTests(ApiFactory factory)
                 null
             });
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        await AssertErroAsync(
+            resposta,
+            "Series[1]",
+            "A série informada não pode ser nula.");
 
         var original = await client.GetFromJsonAsync<SessaoResponse>(
             $"{Rota}/{sessao.Id}");
@@ -719,5 +796,262 @@ public class SessoesEndpointTests(ApiFactory factory)
         var registro = Assert.Single(original.Series);
 
         Assert.Equal(sessao.Series[0], registro);
+    }
+
+    // ---------- Registro após exclusão do treino ----------
+
+    [Fact]
+    public async Task Registrar_series_apos_excluir_treino_responde_404()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10)));
+
+        var exclusao = await client.DeleteAsync(
+            $"{RotaTreinos}/{treino.Id}");
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            exclusao.StatusCode);
+
+        var resposta = await client.PostAsJsonAsync(
+            $"{Rota}/{sessao.Id}/series",
+            new[]
+            {
+                Serie(treino.Series[1].Id, 45, 8)
+            });
+
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            resposta.StatusCode);
+
+        using var json = JsonDocument.Parse(
+            await resposta.Content.ReadAsStringAsync());
+
+        Assert.Equal(
+            "O treino desta sessão não está mais disponível.",
+            json.RootElement.GetProperty("title").GetString());
+
+        var historico = await client.GetFromJsonAsync<SessaoResponse>(
+            $"{Rota}/{sessao.Id}");
+
+        Assert.NotNull(historico);
+        Assert.Null(historico.TreinoId);
+
+        Assert.Equal(
+            sessao.Series[0],
+            Assert.Single(historico.Series));
+    }
+
+    // ---------- Proteção contra duplicidade no banco ----------
+
+    [Fact]
+    public async Task Banco_impede_registro_duplicado_na_mesma_sessao()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10)));
+
+        using var scope = factory.Services.CreateScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
+
+        var duplicado = new ControleTreinoApi.Models.RegistroSerieExecutada
+        {
+            SessaoId = sessao.Id,
+            ExercicioId = treino.Series[0].ExercicioId,
+            NumeroSerie = treino.Series[0].Ordem,
+            CargaKg = 50,
+            RepeticoesRealizadas = 8
+        };
+
+        db.RegistrosSerieExecutadas.Add(duplicado);
+
+        await Assert.ThrowsAsync<
+            Microsoft.EntityFrameworkCore.DbUpdateException>(
+            () => db.SaveChangesAsync());
+
+        db.ChangeTracker.Clear();
+
+        var registros = db.RegistrosSerieExecutadas
+            .Where(r => r.SessaoId == sessao.Id)
+            .ToList();
+
+        var original = Assert.Single(registros);
+
+        Assert.Equal(40, original.CargaKg);
+        Assert.Equal(10, original.RepeticoesRealizadas);
+    }
+
+    // ---------- Limite máximo de carga ----------
+
+    [Theory]
+    [InlineData(LimitesDeCarga.MaximoKg - 0.01)]
+    [InlineData(LimitesDeCarga.MaximoKg)]
+    public async Task Post_com_carga_dentro_do_limite_responde_201(
+        double carga)
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var resposta = await client.PostAsJsonAsync(
+            Rota,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, carga, 10)));
+
+        Assert.Equal(
+            HttpStatusCode.Created,
+            resposta.StatusCode);
+
+        var sessao = await resposta.Content
+            .ReadFromJsonAsync<SessaoResponse>();
+
+        Assert.NotNull(sessao);
+
+        var registro = Assert.Single(sessao.Series);
+
+        Assert.Equal(carga, registro.CargaKg);
+        Assert.Equal(10, registro.RepeticoesRealizadas);
+    }
+
+    [Theory]
+    [InlineData(LimitesDeCarga.MaximoKg + 0.01)]
+    [InlineData(4000000.0)]
+    public async Task Post_com_carga_acima_do_limite_responde_400(
+        double carga)
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var resposta = await client.PostAsJsonAsync(
+            Rota,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10),
+                Serie(treino.Series[1].Id, carga, 8)));
+
+        await AssertErroAsync(
+            resposta,
+            "Series[1].CargaKg");
+
+        var sessoes = await client
+            .GetFromJsonAsync<List<SessaoResponse>>(Rota);
+
+        Assert.NotNull(sessoes);
+        Assert.Empty(sessoes);
+    }
+
+    [Fact]
+    public async Task Registrar_carga_no_limite_maximo_responde_200()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10)));
+
+        var resposta = await client.PostAsJsonAsync(
+            $"{Rota}/{sessao.Id}/series",
+            new[]
+            {
+                Serie(
+                    treino.Series[1].Id,
+                    LimitesDeCarga.MaximoKg,
+                    8)
+            });
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            resposta.StatusCode);
+
+        var atualizada = await resposta.Content
+            .ReadFromJsonAsync<SessaoResponse>();
+
+        Assert.NotNull(atualizada);
+        Assert.Equal(2, atualizada.Series.Count);
+
+        Assert.Equal(
+            sessao.Series[0],
+            atualizada.Series[0]);
+
+        Assert.Equal(
+            LimitesDeCarga.MaximoKg,
+            atualizada.Series[1].CargaKg);
+
+        Assert.Equal(
+            8,
+            atualizada.Series[1].RepeticoesRealizadas);
+    }
+
+    [Theory]
+    [InlineData(LimitesDeCarga.MaximoKg + 0.01)]
+    [InlineData(4000000.0)]
+    public async Task Registrar_carga_acima_do_limite_responde_400_e_preserva_historico(
+        double carga)
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10)));
+
+        var resposta = await client.PostAsJsonAsync(
+            $"{Rota}/{sessao.Id}/series",
+            new[]
+            {
+                Serie(treino.Series[1].Id, carga, 8)
+            });
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            resposta.StatusCode);
+
+        using var json = JsonDocument.Parse(
+            await resposta.Content.ReadAsStringAsync());
+
+        var erros = json.RootElement.GetProperty("errors");
+
+        Assert.Contains(
+            erros.EnumerateObject(),
+            e =>
+                (string.Equals(
+                    e.Name,
+                    "Series[0].CargaKg",
+                    StringComparison.OrdinalIgnoreCase)
+                || string.Equals(
+                    e.Name,
+                    "[0].CargaKg",
+                    StringComparison.OrdinalIgnoreCase))
+                && e.Value.GetArrayLength() > 0);
+
+        var historico = await client
+            .GetFromJsonAsync<SessaoResponse>(
+                $"{Rota}/{sessao.Id}");
+
+        Assert.NotNull(historico);
+
+        var registro = Assert.Single(historico.Series);
+
+        Assert.Equal(sessao.Series[0], registro);
+        Assert.Equal(40, registro.CargaKg);
+        Assert.Equal(10, registro.RepeticoesRealizadas);
     }
 }

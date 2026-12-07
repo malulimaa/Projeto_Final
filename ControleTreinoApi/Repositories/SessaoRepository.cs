@@ -1,12 +1,18 @@
+
 using ControleTreinoApi.Data;
+using ControleTreinoApi.Exceptions;
 using ControleTreinoApi.Models;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ControleTreinoApi.Repositories;
 
 public class SessaoRepository : ISessaoRepository
 {
     private readonly AppDbContext _context;
+
+    private const string IndiceSerieUnica =
+        "IX_RegistrosSerieExecutadas_SessaoId_NumeroSerie";
 
     public SessaoRepository(AppDbContext context)
     {
@@ -68,7 +74,7 @@ public class SessaoRepository : ISessaoRepository
 
         _context.RegistrosSerieExecutadas.AddRange(registros);
 
-        await _context.SaveChangesAsync();
+        await SalvarAsync();
     }
 
     // Permite registrar novas séries em uma sessão existente.
@@ -77,6 +83,24 @@ public class SessaoRepository : ISessaoRepository
     {
         _context.RegistrosSerieExecutadas.AddRange(registros);
 
-        await _context.SaveChangesAsync();
+        await SalvarAsync();
+    }
+
+    // Trata especificamente a duplicidade de séries no PostgreSQL.
+    private async Task SalvarAsync()
+    {
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is PostgresException postgres &&
+            postgres.SqlState == PostgresErrorCodes.UniqueViolation &&
+            postgres.ConstraintName == IndiceSerieUnica)
+        {
+            throw new ValidacaoException(
+                "Series",
+                "Uma ou mais séries já foram registradas nesta sessão.");
+        }
     }
 }

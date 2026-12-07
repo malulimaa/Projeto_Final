@@ -1,3 +1,4 @@
+
 using ControleTreinoApi.Models;
 using ControleTreinoApi.Repositories;
 
@@ -5,7 +6,7 @@ namespace ControleTreinoApi.Tests.Fakes;
 
 public class FakeSessaoRepository : ISessaoRepository
 {
-    public Sessao? SessaoSalva { get; set; }
+    public List<Sessao> Sessoes { get; } = [];
 
     public List<RegistroSerieExecutada> Registros { get; } = [];
 
@@ -15,22 +16,37 @@ public class FakeSessaoRepository : ISessaoRepository
 
     public Task<List<Sessao>> GetAllAsync(int usuarioId)
     {
-        List<Sessao> sessoes = SessaoSalva is null
-            ? []
-            : [SessaoSalva];
+        var sessoes = Sessoes
+            .Where(s => s.UsuarioId == usuarioId)
+            .ToList();
 
         return Task.FromResult(sessoes);
     }
 
     public Task<Sessao?> GetByIdAsync(int id, int usuarioId)
     {
-        return Task.FromResult(SessaoSalva);
+        var sessao = Sessoes.FirstOrDefault(s =>
+            s.Id == id &&
+            s.UsuarioId == usuarioId);
+
+        return Task.FromResult(sessao);
     }
 
     public Task<List<RegistroSerieExecutada>> GetRegistrosAsync(
         List<int> sessaoIds, int usuarioId)
     {
-        return Task.FromResult(Registros.ToList());
+        var idsPermitidos = Sessoes
+            .Where(s =>
+                sessaoIds.Contains(s.Id) &&
+                s.UsuarioId == usuarioId)
+            .Select(s => s.Id)
+            .ToHashSet();
+
+        var registros = Registros
+            .Where(r => idsPermitidos.Contains(r.SessaoId))
+            .ToList();
+
+        return Task.FromResult(registros);
     }
 
     public Task AddAsync(
@@ -39,8 +55,9 @@ public class FakeSessaoRepository : ISessaoRepository
     {
         AddFoiChamado = true;
 
-        sessao.Id = 1;
-        SessaoSalva = sessao;
+        sessao.Id = Sessoes.Count + 1;
+
+        Sessoes.Add(sessao);
 
         foreach (var registro in registros)
         {

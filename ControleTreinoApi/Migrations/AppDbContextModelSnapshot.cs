@@ -79,7 +79,8 @@ namespace ControleTreinoApi.Migrations
 
                     b.HasIndex("ExercicioId");
 
-                    b.HasIndex("SessaoId");
+                    b.HasIndex("SessaoId", "NumeroSerie")
+                        .IsUnique();
 
                     b.ToTable("RegistrosSerieExecutadas");
                 });
