@@ -66,11 +66,23 @@ O registro guarda a carga e as repetições realmente feitas, separadas do plano
 
 | Método | Rota | Descrição | Token | Respostas | Status |
 |---|---|---|---|---|---|
-| GET | `/api/exercicios/{id}/maior-carga` | Devolve a maior carga já registrada no exercício e a data em que foi feita | Sim | 200 carga e data · 200 com mensagem de que ainda não há registro ❓ · 401 sem token · 404 exercício não existe ou é de outra usuária | 📝 |
+| GET | `/api/exercicios/{id}/maior-carga` | Devolve a maior carga já registrada no exercício e a data em que foi feita | Sim | 200 carga e data · 200 com mensagem de que ainda não há registro · 401 sem token · 404 exercício não existe ou é de outra usuária | ✅ |
+
+Campos da resposta (200):
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `exercicioId` | inteiro | Id do exercício |
+| `nomeExercicio` | texto | Nome do exercício |
+| `possuiRegistro` | booleano | `true` se o exercício já tem carga registrada em alguma sessão |
+| `cargaKg` | número ou `null` | Maior carga registrada. `null` quando não há registro |
+| `dataHora` | data e hora ou `null` | Data da sessão em que a maior carga foi feita. `null` quando não há registro |
+| `mensagem` | texto ou `null` | Aviso de que ainda não há registro. `null` quando há registro |
 
 - A maior carga vem só do que foi registrado nas sessões. O plano nunca entra na conta: plano de 60 kg com registro de 40 kg dá 40 kg.
 - Séries não preenchidas ficam de fora.
-- Exercício que nunca foi registrado: a API informa que ainda não há registro e nunca responde 0 kg.
+- Exercício que nunca foi registrado: `possuiRegistro` é `false`, `cargaKg` e `dataHora` vêm `null` e `mensagem` informa que ainda não há registro. A API nunca responde 0 kg.
+- Empate: se a mesma carga foi registrada mais de uma vez, vale a data mais recente.
 - Exemplo: registros de 40 kg (terça), 45 kg (quinta) e 42,5 kg (sábado) devolvem 45 kg, com a data de quinta.
 
 ## Histórico por período (extra)
