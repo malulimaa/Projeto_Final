@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using ControleTreinoApi.Dtos;
 
 namespace ControleTreinoApi.Models;
 
@@ -15,6 +16,6 @@ public class TreinoItem
     public int Ordem {get; set;}
     [Range(1, 100, ErrorMessage = "As repetições devem estar entre 1 e 100.")]
     public int RepeticoesAlvo {get; set;}
-    [Range(0.0, double.MaxValue, ErrorMessage = "A carga sugerida não pode ser negativa.")]
-    public double CargaSugeridaKg  {get; set;}
+    [Range(0.0, LimitesDeCarga.MaximoKg, ErrorMessage = "A carga sugerida deve estar entre 0 e 1000 kg.")]
+    public double CargaSugeridaKg { get; set; }
 }

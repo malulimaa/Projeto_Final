@@ -1,5 +1,6 @@
 ﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
@@ -15,11 +16,11 @@ namespace ControleTreinoApi.Migrations
                 name: "Usuarios",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    Nome = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    Email = table.Column<string>(type: "TEXT", nullable: false),
-                    SenhaHash = table.Column<string>(type: "TEXT", nullable: false)
+                    Id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    Nome = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Email = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    SenhaHash = table.Column<string>(type: "text", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -30,12 +31,12 @@ namespace ControleTreinoApi.Migrations
                 name: "Exercicios",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    Nome = table.Column<string>(type: "TEXT", maxLength: 60, nullable: false),
-                    Descricao = table.Column<string>(type: "TEXT", nullable: true),
-                    GrupoMuscular = table.Column<string>(type: "TEXT", nullable: false),
-                    UsuarioId = table.Column<int>(type: "INTEGER", nullable: false)
+                    Id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    Nome = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: false),
+                    Descricao = table.Column<string>(type: "text", nullable: true),
+                    GrupoMuscular = table.Column<string>(type: "text", nullable: false),
+                    UsuarioId = table.Column<int>(type: "integer", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -52,11 +53,11 @@ namespace ControleTreinoApi.Migrations
                 name: "Treinos",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    Nome = table.Column<string>(type: "TEXT", nullable: false),
-                    Observacoes = table.Column<string>(type: "TEXT", nullable: true),
-                    UsuarioId = table.Column<int>(type: "INTEGER", nullable: false)
+                    Id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    Nome = table.Column<string>(type: "text", nullable: false),
+                    Observacoes = table.Column<string>(type: "text", nullable: true),
+                    UsuarioId = table.Column<int>(type: "integer", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -73,11 +74,11 @@ namespace ControleTreinoApi.Migrations
                 name: "Sessoes",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    UsuarioId = table.Column<int>(type: "INTEGER", nullable: false),
-                    TreinoId = table.Column<int>(type: "INTEGER", nullable: true),
-                    DataHora = table.Column<DateTime>(type: "TEXT", nullable: false)
+                    Id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    UsuarioId = table.Column<int>(type: "integer", nullable: false),
+                    TreinoId = table.Column<int>(type: "integer", nullable: true),
+                    DataHora = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -86,7 +87,8 @@ namespace ControleTreinoApi.Migrations
                         name: "FK_Sessoes_Treinos_TreinoId",
                         column: x => x.TreinoId,
                         principalTable: "Treinos",
-                        principalColumn: "Id");
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.SetNull);
                     table.ForeignKey(
                         name: "FK_Sessoes_Usuarios_UsuarioId",
                         column: x => x.UsuarioId,
@@ -99,13 +101,13 @@ namespace ControleTreinoApi.Migrations
                 name: "TreinoItems",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    TreinoId = table.Column<int>(type: "INTEGER", nullable: false),
-                    ExercicioId = table.Column<int>(type: "INTEGER", nullable: false),
-                    Ordem = table.Column<int>(type: "INTEGER", nullable: false),
-                    RepeticoesAlvo = table.Column<int>(type: "INTEGER", nullable: false),
-                    CargaSugeridaKg = table.Column<double>(type: "REAL", nullable: false)
+                    Id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    TreinoId = table.Column<int>(type: "integer", nullable: false),
+                    ExercicioId = table.Column<int>(type: "integer", nullable: false),
+                    Ordem = table.Column<int>(type: "integer", nullable: false),
+                    RepeticoesAlvo = table.Column<int>(type: "integer", nullable: false),
+                    CargaSugeridaKg = table.Column<double>(type: "double precision", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -115,7 +117,7 @@ namespace ControleTreinoApi.Migrations
                         column: x => x.ExercicioId,
                         principalTable: "Exercicios",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_TreinoItems_Treinos_TreinoId",
                         column: x => x.TreinoId,
@@ -128,13 +130,13 @@ namespace ControleTreinoApi.Migrations
                 name: "RegistrosSerieExecutadas",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    SessaoId = table.Column<int>(type: "INTEGER", nullable: false),
-                    ExercicioId = table.Column<int>(type: "INTEGER", nullable: false),
-                    NumeroSerie = table.Column<int>(type: "INTEGER", nullable: false),
-                    CargaKg = table.Column<double>(type: "REAL", nullable: false),
-                    RepeticoesRealizadas = table.Column<int>(type: "INTEGER", nullable: false)
+                    Id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    SessaoId = table.Column<int>(type: "integer", nullable: false),
+                    ExercicioId = table.Column<int>(type: "integer", nullable: false),
+                    NumeroSerie = table.Column<int>(type: "integer", nullable: false),
+                    CargaKg = table.Column<double>(type: "double precision", nullable: false),
+                    RepeticoesRealizadas = table.Column<int>(type: "integer", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -144,7 +146,7 @@ namespace ControleTreinoApi.Migrations
                         column: x => x.ExercicioId,
                         principalTable: "Exercicios",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_RegistrosSerieExecutadas_Sessoes_SessaoId",
                         column: x => x.SessaoId,
@@ -184,14 +186,21 @@ namespace ControleTreinoApi.Migrations
                 column: "ExercicioId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_TreinoItems_TreinoId",
+                name: "IX_TreinoItems_TreinoId_Ordem",
                 table: "TreinoItems",
-                column: "TreinoId");
+                columns: new[] { "TreinoId", "Ordem" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Treinos_UsuarioId",
                 table: "Treinos",
                 column: "UsuarioId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Usuarios_Email",
+                table: "Usuarios",
+                column: "Email",
+                unique: true);
         }
 
         /// <inheritdoc />

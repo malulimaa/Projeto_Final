@@ -61,6 +61,9 @@ jobs:
     needs: build-e-testes
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      # Secret cadastrado em Settings > Secrets and variables > Actions
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
@@ -79,3 +82,8 @@ jobs:
           name: controle-treino-api
           path: publish/
           if-no-files-found: error
+
+      # Pede ao Render para publicar a versão nova (só se o secret existir)
+      - name: Disparar deploy no Render
+        if: env.RENDER_DEPLOY_HOOK_URL != ''
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
