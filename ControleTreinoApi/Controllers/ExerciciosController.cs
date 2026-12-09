@@ -133,12 +133,16 @@ public class ExerciciosController(IExercicioService exercicioService) : Controll
     }
 
     /// <summary>Exclui um exercício da usuária logada.</summary>
-    /// <remarks>Exercício que está em algum treino não pode ser excluído: remova-o dos treinos antes.</remarks>
+    /// <remarks>
+    /// Exercícios vinculados a treinos ou que possuem
+    /// histórico de execução não podem ser excluídos.
+    /// Essa regra garante a preservação dos registros anteriores.
+    /// </remarks>
     /// <param name="id">Id do exercício.</param>
     /// <response code="204">Exercício excluído.</response>
     /// <response code="401">Token ausente ou inválido.</response>
     /// <response code="404">Exercício não existe ou não pertence à usuária.</response>
-    /// <response code="409">Exercício está em uso em algum treino.</response>
+    /// <response code="409">Exercício vinculado a um treino ou com histórico de execução.</response>
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
