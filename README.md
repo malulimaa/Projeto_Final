@@ -42,7 +42,7 @@ Diferente de fichas de papel ou de aplicativos genéricos e confusos, ela é foc
 | **É** | Uma API REST em .NET 10 com autenticação por token, isolamento de dados por usuária e arquitetura em camadas, voltada a mulheres que treinam sozinhas. |
 | **Não é** | Uma aplicação com front-end nesta etapa, uma rede social ou um sistema de gestão de academias e personal trainers. |
 | **Faz** | Gerencia cadastro e acesso, exercícios, treinos, sessões executadas, maior carga e histórico por período. |
-| **Não faz** | Não utiliza cargas planejadas no cálculo da maior carga, não altera registros anteriores quando o plano muda, não contabiliza séries vazias, não permite excluir exercícios vinculados a treinos e não expõe dados de outras usuárias. |
+| **Não faz** | Não utiliza cargas planejadas no cálculo da maior carga, não altera registros anteriores quando o plano muda, não contabiliza séries vazias, não permite excluir exercícios vinculados a treinos ou com histórico de execução e não expõe dados de outras usuárias. |
 
 ## Problema e público
 
@@ -102,7 +102,7 @@ A possibilidade de oferecer uma lista inicial de exercícios comuns ao criar a c
 | Usuária | Excluir a própria conta | Não implementado |
 | Exercícios | Cadastrar, listar, editar e excluir | Implementado |
 | Exercícios | Validar nome e grupo muscular | Implementado |
-| Exercícios | Bloquear exclusão quando associado a um treino | Implementado |
+| Exercícios | Bloquear exclusão quando associado a um treino ou com histórico de execução | Implementado |
 | Treinos | Cadastrar, listar, editar e excluir treinos com séries | Implementado |
 | Treinos | Preservar registros anteriores após alterações no planejamento | Implementado |
 | Sessões | Registrar sessões a partir de um treino | Implementado |
@@ -142,7 +142,7 @@ O MVP reúne as funcionalidades necessárias para resolver o problema de ponta a
 - Cadastro e login com JWT; e-mail único e senha com pelo menos 8 caracteres, armazenada como hash.
 - CRUD de exercícios autenticado, com dados isolados por usuária.
 - Validação do nome do exercício e do grupo muscular.
-- Bloqueio da exclusão de exercícios associados a itens de treino.
+- Bloqueio da exclusão de exercícios associados a itens de treino ou com histórico de execução.
 - CRUD de treinos autenticado, com nome, observações e séries ordenadas.
 - Criação de sessões a partir de um treino existente.
 - Registro de séries executadas de uma só vez ou gradualmente.
@@ -171,7 +171,8 @@ O MVP reúne as funcionalidades necessárias para resolver o problema de ponta a
 
 - O nome do exercício deve possuir entre 2 e 60 caracteres.
 - Grupos musculares aceitos: Peito, Costas, Pernas, Ombros, Braços, Abdômen ou Outro.
-- Um exercício associado a um item de treino não pode ser excluído (HTTP 409).
+- Um exercício associado a um item de treino ou com histórico de execução não pode ser excluído (HTTP 409).
+- Mesmo após a exclusão do treino, um exercício com registros de execução permanece protegido contra exclusão, preservando o histórico e a maior carga registrada.
 - Cada treino deve possuir pelo menos uma série.
 - A ordem das séries deve ser positiva e única dentro do treino.
 - As repetições alvo devem estar entre 1 e 100.
@@ -333,6 +334,7 @@ erDiagram
 - Quando um treino é excluído, `Sessao.TreinoId` passa a ser nulo.
 - No modelo do banco, excluir uma sessão remove seus registros associados. Não há rota de exclusão de sessão nesta entrega.
 - O banco restringe a exclusão de exercícios associados a itens de treino ou registros executados.
+- A API verifica esses vínculos antes da exclusão e retorna HTTP 409 quando o exercício está em uso ou possui histórico de execução.
 - A carga utiliza o tipo `double`, permitindo valores decimais, como 42,5 kg.
 - Cada `TreinoItem` representa uma série planejada, com ordem, repetições alvo e carga sugerida.
 - A entidade `Treino` possui um campo de observações.
@@ -360,7 +362,7 @@ Sem token ou com token inválido, as rotas protegidas retornam HTTP 401.
 | GET | `/api/exercicios/{id}` | Consulta um exercício | 200, 404 |
 | POST | `/api/exercicios` | Cadastra um exercício | 201, 400 |
 | PUT | `/api/exercicios/{id}` | Atualiza um exercício | 200, 400, 404 |
-| DELETE | `/api/exercicios/{id}` | Exclui um exercício | 204, 404, 409 |
+| DELETE | `/api/exercicios/{id}` | Exclui um exercício sem vínculos ou histórico de execução | 204, 404, 409 |
 | GET | `/api/exercicios/{id}/maior-carga` | Consulta a maior carga executada | 200, 404 |
 | GET | `/api/treinos` | Lista os treinos | 200 |
 | GET | `/api/treinos/{id}` | Consulta um treino com suas séries | 200, 404 |
@@ -479,6 +481,28 @@ dotnet test -c Release --filter "Category!=Unit"
 
 - Testes unitários: regras dos serviços de exercícios, treinos, sessões, maior carga e histórico, utilizando repositórios fake, além das validações de entrada.
 - Testes de integração: endpoints de autenticação, exercícios, treinos, sessões, maior carga e histórico, incluindo persistência, isolamento por usuária, validações e códigos de resposta.
+
+### Testes de exercícios
+
+Os testes automatizados de exercícios contemplam:
+
+- Cadastro, listagem, consulta, atualização e exclusão de exercícios.
+- Validação de nome e grupo muscular.
+- Isolamento dos dados por usuária.
+- Bloqueio da exclusão de exercícios vinculados a treinos.
+- Bloqueio da exclusão de exercícios com histórico de execução.
+- Preservação das sessões e da maior carga após a exclusão de um treino.
+- Autenticação e códigos de resposta HTTP.
+
+O teste de preservação do histórico utiliza os endpoints da API para cadastrar um exercício, criar um treino, registrar uma sessão e excluir o planejamento.
+
+Ao tentar excluir o exercício que possui registros de execução, a API retorna HTTP 409. O teste também confirma que o exercício, a sessão, as repetições realizadas e a maior carga permanecem disponíveis para consulta.
+
+Para executar os testes de exercícios:
+
+```bash
+dotnet test -c Release --filter "FullyQualifiedName~Exercicios"
+```
 
 ### Testes de sessões
 
@@ -622,7 +646,26 @@ POST /api/exercicios
 3. `GET /api/exercicios` lista somente os exercícios da usuária autenticada.
 4. `GET`, `PUT` e `DELETE` em `/api/exercicios/{id}` retornam HTTP 200, 200 e 204, respectivamente, quando a operação é válida.
 5. Exercício inexistente ou pertencente a outra usuária retorna HTTP 404.
-6. Exercício associado a um treino não pode ser excluído e retorna HTTP 409.
+6. Exercício associado a um treino ou com histórico de execução não pode ser excluído e retorna HTTP 409, preservando os registros anteriores.
+
+#### Exclusão de exercício com histórico
+
+Mesmo que o treino associado tenha sido excluído, um exercício com registros de execução não pode ser removido.
+
+```http
+DELETE /api/exercicios/1
+```
+
+Exemplo de resposta HTTP 409:
+
+```json
+{
+  "title": "Este exercício está vinculado a um ou mais treinos ou possui histórico de execução. Não é possível excluí-lo enquanto estiver em uso.",
+  "status": 409
+}
+```
+
+A sessão e a maior carga registrada continuam disponíveis para consulta.
 
 ### Treinos (`/api/treinos`)
 
@@ -760,6 +803,8 @@ Caso o treino seja excluído, as sessões anteriores permanecem disponíveis par
 Não será possível acrescentar novas séries a uma sessão cujo treino foi excluído.
 
 Sessões antigas sem identificação do planejamento original permanecem disponíveis para consulta, mas não permitem novos registros.
+
+Exercícios que possuem registros de execução permanecem protegidos contra exclusão, mesmo quando o treino original não existe mais.
 
 #### Códigos de resposta
 
@@ -926,7 +971,7 @@ Quando não existem séries executadas em determinado período, a API retorna a 
 - A data final deve ser igual ou posterior à data inicial.
 - As datas devem ser informadas no formato `AAAA-MM-DD`.
 - O agrupamento deve ser `semana` ou `mes`.
-- O agrupamento aceita maiúsculas e acentos.
+- O agrupamento aceita maiúsculas e a forma `mês`.
 - As datas são consideradas no horário de Brasília (UTC-3).
 - A data final `9999-12-31` não é aceita, pois ultrapassa o limite utilizado no cálculo do intervalo da consulta.
 - Somente os registros da usuária autenticada são retornados.
