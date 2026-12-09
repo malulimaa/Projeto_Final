@@ -22,7 +22,7 @@ public class ExerciciosEndpointTests(ApiFactory factory) : IClassFixture<ApiFact
         return (await resposta.Content.ReadFromJsonAsync<ExercicioResponse>())!;
     }
 
-    // Ainda não há endpoint de treinos: coloca o exercício em um treino direto pelo banco.
+    // Prepara um treino vinculado ao exercício para testar a restrição de exclusão.
     private void ColocarEmTreino(int exercicioId)
     {
         using var scope = factory.Services.CreateScope();
@@ -216,8 +216,114 @@ public class ExerciciosEndpointTests(ApiFactory factory) : IClassFixture<ApiFact
         var resposta = await client.DeleteAsync($"{Rota}/{criado.Id}");
 
         Assert.Equal(HttpStatusCode.Conflict, resposta.StatusCode);
+
         var problema = await resposta.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Contains("Remova-o dos treinos", problema.GetProperty("title").GetString());
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{Rota}/{criado.Id}")).StatusCode);
+
+        Assert.Contains("Não é possível excluí-lo enquanto estiver em uso",
+            problema.GetProperty("title").GetString());
+
+        Assert.Equal(HttpStatusCode.OK,
+            (await client.GetAsync($"{Rota}/{criado.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_com_historico_responde_409_e_preserva_registros()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var exercicio = await CriarExercicioAsync(client);
+
+        // Cria um treino com o exercício.
+        var respostaTreino = await client.PostAsJsonAsync("/api/treinos", new
+        {
+            nome = "Treino A",
+            observacoes = "Teste de preservação do histórico",
+            series = new[]
+            {
+                new
+                {
+                    exercicioId = exercicio.Id,
+                    ordem = 1,
+                    repeticoesAlvo = 10,
+                    cargaSugeridaKg = 40
+                }
+            }
+        });
+
+        Assert.Equal(HttpStatusCode.Created, respostaTreino.StatusCode);
+
+        var treino = await respostaTreino.Content
+            .ReadFromJsonAsync<JsonElement>();
+
+        var treinoId = treino.GetProperty("id").GetInt32();
+
+        var treinoItemId = treino.GetProperty("series")[0]
+            .GetProperty("id").GetInt32();
+
+        // Registra uma sessão executada.
+        var respostaSessao = await client.PostAsJsonAsync("/api/sessoes", new
+        {
+            treinoId,
+            series = new[]
+            {
+                new
+                {
+                    treinoItemId,
+                    cargaKg = 45,
+                    repeticoesRealizadas = 10
+                }
+            }
+        });
+
+        Assert.Equal(HttpStatusCode.Created, respostaSessao.StatusCode);
+
+        var sessao = await respostaSessao.Content
+            .ReadFromJsonAsync<SessaoResponse>();
+
+        Assert.NotNull(sessao);
+
+        // Exclui o planejamento, preservando a sessão.
+        var exclusaoTreino = await client.DeleteAsync(
+            $"/api/treinos/{treinoId}");
+
+        Assert.Equal(HttpStatusCode.NoContent, exclusaoTreino.StatusCode);
+
+        // O exercício ainda possui histórico e não pode ser excluído.
+        var exclusaoExercicio = await client.DeleteAsync(
+            $"{Rota}/{exercicio.Id}");
+
+        Assert.Equal(HttpStatusCode.Conflict, exclusaoExercicio.StatusCode);
+
+        var problema = await exclusaoExercicio.Content
+            .ReadFromJsonAsync<JsonElement>();
+
+        Assert.Contains("histórico de execução",
+            problema.GetProperty("title").GetString());
+
+        // Confirma que o exercício continua disponível.
+        var respostaExercicio = await client.GetAsync(
+            $"{Rota}/{exercicio.Id}");
+
+        Assert.Equal(HttpStatusCode.OK, respostaExercicio.StatusCode);
+
+        // Confirma que a sessão e seus registros foram preservados.
+        var sessaoPreservada = await client.GetFromJsonAsync<SessaoResponse>(
+            $"/api/sessoes/{sessao.Id}");
+
+        Assert.NotNull(sessaoPreservada);
+        Assert.Null(sessaoPreservada.TreinoId);
+
+        var registro = Assert.Single(sessaoPreservada.Series);
+
+        Assert.Equal(exercicio.Id, registro.ExercicioId);
+        Assert.Equal(45d, registro.CargaKg);
+        Assert.Equal(10, registro.RepeticoesRealizadas);
+
+        // Confirma que a maior carga continua disponível.
+        var maiorCarga = await client.GetFromJsonAsync<MaiorCargaResponse>(
+            $"{Rota}/{exercicio.Id}/maior-carga");
+
+        Assert.NotNull(maiorCarga);
+        Assert.True(maiorCarga.PossuiRegistro);
+        Assert.Equal(45d, maiorCarga.CargaKg);
     }
 }
