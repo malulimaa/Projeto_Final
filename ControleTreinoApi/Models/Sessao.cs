@@ -14,4 +14,7 @@ public class Sessao
     public Treino? Treino {get; set;}
 
     public DateTime DataHora {get; set;}
+
+    // Identifica o planejamento existente na criação da sessão.
+    public string? IdentificacaoPlanoOriginal {get; set;}
 }

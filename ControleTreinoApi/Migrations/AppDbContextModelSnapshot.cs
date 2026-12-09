@@ -79,7 +79,8 @@ namespace ControleTreinoApi.Migrations
 
                     b.HasIndex("ExercicioId");
 
-                    b.HasIndex("SessaoId");
+                    b.HasIndex("SessaoId", "NumeroSerie")
+                        .IsUnique();
 
                     b.ToTable("RegistrosSerieExecutadas");
                 });
@@ -94,6 +95,9 @@ namespace ControleTreinoApi.Migrations
 
                     b.Property<DateTime>("DataHora")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdentificacaoPlanoOriginal")
+                        .HasColumnType("text");
 
                     b.Property<int?>("TreinoId")
                         .HasColumnType("integer");
