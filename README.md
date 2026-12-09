@@ -270,6 +270,8 @@ Projeto_Final/
 │   ├── Dockerfile
 │   └── Program.cs
 ├── ControleTreinoApi.Tests/
+├── docs/
+│   └── rotas.md
 ├── .github/
 │   └── workflows/
 │       └── ci-cd.yml
@@ -343,6 +345,8 @@ erDiagram
 - O banco possui uma restrição de unicidade para impedir números de série duplicados dentro da mesma sessão.
 
 ## Documentação da API
+
+A relação completa das rotas implementadas, incluindo métodos HTTP, autenticação, códigos de resposta e regras de negócio, está disponível em [Rotas da API](docs/rotas.md).
 
 - Swagger local: http://localhost:5049/swagger
 - Swagger publicado: https://controle-treino-api-v4i0.onrender.com/swagger
