@@ -1054,4 +1054,290 @@ public class SessoesEndpointTests(ApiFactory factory)
         Assert.Equal(40, registro.CargaKg);
         Assert.Equal(10, registro.RepeticoesRealizadas);
     }
+        // ---------- Alteração do planejamento ----------
+
+    private static async Task<TreinoResponse> AlterarPlanejamentoAsync(
+        HttpClient client,
+        TreinoResponse treino)
+    {
+        var resposta = await client.PutAsJsonAsync(
+            $"{RotaTreinos}/{treino.Id}",
+            NovoTreino(
+                treino.Series[0].ExercicioId,
+                carga: 60));
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+
+        var atualizado = await resposta.Content
+            .ReadFromJsonAsync<TreinoResponse>();
+
+        Assert.NotNull(atualizado);
+
+        Assert.Equal(treino.Id, atualizado.Id);
+        Assert.Equal(60, atualizado.Series[0].CargaSugeridaKg);
+
+        Assert.NotEqual(
+            treino.Series[0].Id,
+            atualizado.Series[0].Id);
+
+        Assert.NotEqual(
+            treino.Series[1].Id,
+            atualizado.Series[1].Id);
+
+        return atualizado;
+    }
+
+    [Fact]
+    public async Task Banco_persiste_identificacao_do_plano_original()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(treino.Id));
+
+        using var scope = factory.Services.CreateScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
+
+        var sessaoSalva = db.Sessoes.Single(
+            s => s.Id == sessao.Id);
+
+        var identificacaoEsperada = string.Join(",",
+            treino.Series
+                .Select(s => s.Id)
+                .OrderBy(id => id));
+
+        Assert.Equal(
+            identificacaoEsperada,
+            sessaoSalva.IdentificacaoPlanoOriginal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Registrar_apos_alterar_treino_responde_400(
+        bool utilizarItemOriginal)
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10)));
+
+        var atualizado = await AlterarPlanejamentoAsync(
+            client, treino);
+
+        var itemId = utilizarItemOriginal
+            ? treino.Series[1].Id
+            : atualizado.Series[1].Id;
+
+        var resposta = await client.PostAsJsonAsync(
+            $"{Rota}/{sessao.Id}/series",
+            new[]
+            {
+                Serie(itemId, 60, 12)
+            });
+
+        await AssertErroAsync(
+            resposta,
+            "Series",
+            "O treino foi alterado após o início desta sessão. Inicie uma nova sessão para registrar novas séries.");
+
+        var historico = await client
+            .GetFromJsonAsync<SessaoResponse>(
+                $"{Rota}/{sessao.Id}");
+
+        Assert.NotNull(historico);
+
+        var registro = Assert.Single(historico.Series);
+
+        Assert.Equal(sessao.Series[0], registro);
+        Assert.Equal(40, registro.CargaKg);
+        Assert.Equal(10, registro.RepeticoesRealizadas);
+        Assert.Equal(sessao.DataHora, historico.DataHora);
+
+        using var scope = factory.Services.CreateScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
+
+        var registros = db.RegistrosSerieExecutadas
+            .Where(r => r.SessaoId == sessao.Id)
+            .ToList();
+
+        var registroSalvo = Assert.Single(registros);
+
+        Assert.Equal(40, registroSalvo.CargaKg);
+        Assert.Equal(10, registroSalvo.RepeticoesRealizadas);
+    }
+
+    [Fact]
+    public async Task Registrar_em_sessao_vazia_apos_alterar_treino_responde_400()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(treino.Id));
+
+        var atualizado = await AlterarPlanejamentoAsync(
+            client, treino);
+
+        var resposta = await client.PostAsJsonAsync(
+            $"{Rota}/{sessao.Id}/series",
+            new[]
+            {
+                Serie(atualizado.Series[0].Id, 60, 12)
+            });
+
+        await AssertErroAsync(
+            resposta,
+            "Series",
+            "O treino foi alterado após o início desta sessão. Inicie uma nova sessão para registrar novas séries.");
+
+        var historico = await client
+            .GetFromJsonAsync<SessaoResponse>(
+                $"{Rota}/{sessao.Id}");
+
+        Assert.NotNull(historico);
+        Assert.Empty(historico.Series);
+
+        using var scope = factory.Services.CreateScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
+
+        Assert.False(db.RegistrosSerieExecutadas
+            .Any(r => r.SessaoId == sessao.Id));
+    }
+
+    [Fact]
+    public async Task Nova_sessao_apos_alterar_treino_permite_registrar_series()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessaoAnterior = await CriarSessaoAsync(
+            client,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10)));
+
+        var atualizado = await AlterarPlanejamentoAsync(
+            client, treino);
+
+        var criacao = await client.PostAsJsonAsync(
+            Rota,
+            NovaSessao(
+                atualizado.Id,
+                Serie(atualizado.Series[0].Id, 60, 12)));
+
+        Assert.Equal(
+            HttpStatusCode.Created,
+            criacao.StatusCode);
+
+        var novaSessao = await criacao.Content
+            .ReadFromJsonAsync<SessaoResponse>();
+
+        Assert.NotNull(novaSessao);
+
+        Assert.NotEqual(
+            sessaoAnterior.Id,
+            novaSessao.Id);
+
+        var resposta = await client.PostAsJsonAsync(
+            $"{Rota}/{novaSessao.Id}/series",
+            new[]
+            {
+                Serie(atualizado.Series[1].Id, 65, 8)
+            });
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            resposta.StatusCode);
+
+        var sessaoAtualizada = await resposta.Content
+            .ReadFromJsonAsync<SessaoResponse>();
+
+        Assert.NotNull(sessaoAtualizada);
+        Assert.Equal(2, sessaoAtualizada.Series.Count);
+
+        Assert.Equal(60, sessaoAtualizada.Series[0].CargaKg);
+        Assert.Equal(12, sessaoAtualizada.Series[0].RepeticoesRealizadas);
+
+        Assert.Equal(65, sessaoAtualizada.Series[1].CargaKg);
+        Assert.Equal(8, sessaoAtualizada.Series[1].RepeticoesRealizadas);
+
+        var historicoAnterior = await client
+            .GetFromJsonAsync<SessaoResponse>(
+                $"{Rota}/{sessaoAnterior.Id}");
+
+        Assert.NotNull(historicoAnterior);
+
+        Assert.Equal(
+            sessaoAnterior.Series[0],
+            Assert.Single(historicoAnterior.Series));
+
+        var sessoes = await client
+            .GetFromJsonAsync<List<SessaoResponse>>(Rota);
+
+        Assert.NotNull(sessoes);
+        Assert.Equal(2, sessoes.Count);
+    }
+
+    [Fact]
+    public async Task Registrar_em_sessao_sem_identificacao_responde_400()
+    {
+        var client = await factory.CriarClienteAutenticadoAsync();
+        var treino = await CriarTreinoAsync(client);
+
+        var sessao = await CriarSessaoAsync(
+            client,
+            NovaSessao(
+                treino.Id,
+                Serie(treino.Series[0].Id, 40, 10)));
+
+        // Simula uma sessão criada antes da nova migration.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider
+                .GetRequiredService<AppDbContext>();
+
+            var sessaoSalva = db.Sessoes.Single(
+                s => s.Id == sessao.Id);
+
+            sessaoSalva.IdentificacaoPlanoOriginal = null;
+
+            await db.SaveChangesAsync();
+        }
+
+        var resposta = await client.PostAsJsonAsync(
+            $"{Rota}/{sessao.Id}/series",
+            new[]
+            {
+                Serie(treino.Series[1].Id, 45, 8)
+            });
+
+        await AssertErroAsync(
+            resposta,
+            "Series",
+            "Não foi possível identificar o planejamento original desta sessão. Inicie uma nova sessão para registrar novas séries.");
+
+        var historico = await client
+            .GetFromJsonAsync<SessaoResponse>(
+                $"{Rota}/{sessao.Id}");
+
+        Assert.NotNull(historico);
+
+        Assert.Equal(
+            sessao.Series[0],
+            Assert.Single(historico.Series));
+    }
 }

@@ -818,6 +818,248 @@ public class SessaoServiceTests
         Assert.Equal(40, registro.CargaKg);
         Assert.Equal(10, registro.RepeticoesRealizadas);
     }
+    // ---------- Alteração do planejamento ----------
 
+    private async Task<List<int>> AlterarPlanejamentoAsync(
+        TreinoResponse treino)
+    {
+        var itens = await _treinos.GetItensAsync([treino.Id]);
 
+        var novosItens = itens
+            .Select(item => new ControleTreinoApi.Models.TreinoItem
+            {
+                TreinoId = treino.Id,
+                ExercicioId = item.ExercicioId,
+                Exercicio = item.Exercicio,
+                Ordem = item.Ordem,
+                RepeticoesAlvo = 12,
+                CargaSugeridaKg = 60
+            })
+            .ToList();
+
+        var treinoSalvo = await _treinos.GetByIdAsync(
+            treino.Id, Ana);
+
+        Assert.NotNull(treinoSalvo);
+
+        await _treinos.UpdateAsync(treinoSalvo, novosItens);
+
+        return novosItens
+            .OrderBy(item => item.Ordem)
+            .Select(item => item.Id)
+            .ToList();
+    }
+
+    [Fact]
+    public async Task Criar_sessao_armazena_identificacao_do_plano()
+    {
+        var treino = await CriarTreinoAsync();
+
+        await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id
+            },
+            Ana);
+
+        var sessao = Assert.Single(_sessoes.Sessoes);
+
+        var identificacaoEsperada = string.Join(",",
+            treino.Series
+                .Select(s => s.Id)
+                .OrderBy(id => id));
+
+        Assert.Equal(
+            identificacaoEsperada,
+            sessao.IdentificacaoPlanoOriginal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Registrar_apos_alterar_treino_lanca_validacao(
+        bool utilizarItemOriginal)
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id,
+                Series =
+                [
+                    Serie(treino.Series[0].Id, 40, 10)
+                ]
+            },
+            Ana);
+
+        var novosItens = await AlterarPlanejamentoAsync(treino);
+
+        var itemId = utilizarItemOriginal
+            ? treino.Series[1].Id
+            : novosItens[1];
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.RegistrarSeriesAsync(
+                sessao.Id,
+                [Serie(itemId, 60, 12)],
+                Ana));
+
+        Assert.Equal("Series", ex.Campo);
+
+        Assert.Equal(
+            "O treino foi alterado após o início desta sessão. Inicie uma nova sessão para registrar novas séries.",
+            ex.Message);
+
+        Assert.False(_sessoes.AddRegistrosFoiChamado);
+
+        var historico = await _service.ObterAsync(
+            sessao.Id, Ana);
+
+        var registro = Assert.Single(historico.Series);
+
+        Assert.Equal(sessao.Series[0], registro);
+        Assert.Equal(40, registro.CargaKg);
+        Assert.Equal(10, registro.RepeticoesRealizadas);
+
+        Assert.Single(_sessoes.Registros);
+    }
+
+    [Fact]
+    public async Task Registrar_apos_alterar_treino_em_sessao_vazia_lanca_validacao()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id
+            },
+            Ana);
+
+        var novosItens = await AlterarPlanejamentoAsync(treino);
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.RegistrarSeriesAsync(
+                sessao.Id,
+                [Serie(novosItens[0], 60, 12)],
+                Ana));
+
+        Assert.Equal("Series", ex.Campo);
+
+        Assert.Equal(
+            "O treino foi alterado após o início desta sessão. Inicie uma nova sessão para registrar novas séries.",
+            ex.Message);
+
+        Assert.False(_sessoes.AddRegistrosFoiChamado);
+        Assert.Empty(_sessoes.Registros);
+
+        var historico = await _service.ObterAsync(
+            sessao.Id, Ana);
+
+        Assert.Empty(historico.Series);
+    }
+
+    [Fact]
+    public async Task Criar_nova_sessao_apos_alterar_treino_permite_registros()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessaoAnterior = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id,
+                Series =
+                [
+                    Serie(treino.Series[0].Id, 40, 10)
+                ]
+            },
+            Ana);
+
+        var novosItens = await AlterarPlanejamentoAsync(treino);
+
+        var novaSessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id,
+                Series =
+                [
+                    Serie(novosItens[0], 60, 12)
+                ]
+            },
+            Ana);
+
+        var atualizada = await _service.RegistrarSeriesAsync(
+            novaSessao.Id,
+            [Serie(novosItens[1], 65, 8)],
+            Ana);
+
+        Assert.NotEqual(sessaoAnterior.Id, novaSessao.Id);
+
+        Assert.Equal(2, atualizada.Series.Count);
+
+        Assert.Equal(60, atualizada.Series[0].CargaKg);
+        Assert.Equal(12, atualizada.Series[0].RepeticoesRealizadas);
+
+        Assert.Equal(65, atualizada.Series[1].CargaKg);
+        Assert.Equal(8, atualizada.Series[1].RepeticoesRealizadas);
+
+        var historicoAnterior = await _service.ObterAsync(
+            sessaoAnterior.Id, Ana);
+
+        var registroAnterior = Assert.Single(
+            historicoAnterior.Series);
+
+        Assert.Equal(sessaoAnterior.Series[0], registroAnterior);
+
+        Assert.Equal(40, registroAnterior.CargaKg);
+        Assert.Equal(10, registroAnterior.RepeticoesRealizadas);
+
+        Assert.Equal(2, _sessoes.Sessoes.Count);
+        Assert.Equal(3, _sessoes.Registros.Count);
+    }
+
+    [Fact]
+    public async Task Registrar_em_sessao_sem_identificacao_do_plano_lanca_validacao()
+    {
+        var treino = await CriarTreinoAsync();
+
+        var sessao = await _service.CriarAsync(
+            new SessaoRequest
+            {
+                TreinoId = treino.Id,
+                Series =
+                [
+                    Serie(treino.Series[0].Id, 40, 10)
+                ]
+            },
+            Ana);
+
+        var sessaoSalva = Assert.Single(_sessoes.Sessoes);
+
+        sessaoSalva.IdentificacaoPlanoOriginal = null;
+
+        var ex = await Assert.ThrowsAsync<ValidacaoException>(
+            () => _service.RegistrarSeriesAsync(
+                sessao.Id,
+                [Serie(treino.Series[1].Id, 45, 8)],
+                Ana));
+
+        Assert.Equal("Series", ex.Campo);
+
+        Assert.Equal(
+            "Não foi possível identificar o planejamento original desta sessão. Inicie uma nova sessão para registrar novas séries.",
+            ex.Message);
+
+        Assert.False(_sessoes.AddRegistrosFoiChamado);
+
+        var historico = await _service.ObterAsync(
+            sessao.Id, Ana);
+
+        var registro = Assert.Single(historico.Series);
+
+        Assert.Equal(sessao.Series[0], registro);
+        Assert.Equal(40, registro.CargaKg);
+        Assert.Equal(10, registro.RepeticoesRealizadas);
+    }
 }

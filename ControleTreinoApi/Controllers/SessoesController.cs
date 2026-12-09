@@ -1,4 +1,3 @@
-
 using ControleTreinoApi.Dtos;
 using ControleTreinoApi.Exceptions;
 using ControleTreinoApi.Extensions;
@@ -75,6 +74,13 @@ public class SessoesController(ISessaoService sessaoService) : ControllerBase
     /// <remarks>
     /// Permite iniciar uma sessão sem registros ou informar
     /// as séries executadas no momento da criação.
+    ///
+    /// A sessão armazena a identificação do planejamento
+    /// existente no momento da sua criação.
+    ///
+    /// Caso o treino seja alterado posteriormente, será
+    /// necessário iniciar uma nova sessão para registrar
+    /// novas séries. Os registros anteriores são preservados.
     ///
     /// Exemplo:
     ///
@@ -172,13 +178,30 @@ public class SessoesController(ISessaoService sessaoService) : ControllerBase
     /// - A carga deve estar entre 0 e 1000 kg.
     /// - As repetições devem estar entre 1 e 100.
     /// - Listas e elementos nulos são recusados.
+    /// - O planejamento deve permanecer igual ao existente
+    ///   no momento da criação da sessão.
     ///
     /// Caso algum registro seja inválido, nenhum novo registro
     /// da solicitação é salvo e o histórico anterior é preservado.
     ///
+    /// Se o treino tiver sido alterado após a criação da sessão,
+    /// o registro de novas séries será recusado com HTTP 400.
+    /// A usuária deverá iniciar uma nova sessão para seguir
+    /// o planejamento atualizado.
+    ///
+    /// Essa regra também se aplica às sessões que ainda
+    /// não possuem séries executadas.
+    ///
+    /// Sessões antigas sem identificação do planejamento
+    /// original permanecem disponíveis para consulta,
+    /// mas não permitem novos registros.
+    ///
     /// Se o treino tiver sido excluído, não será possível
     /// acrescentar novas séries à sessão, mas os registros
     /// anteriores continuam disponíveis para consulta.
+    ///
+    /// Em todos esses casos, as cargas e repetições
+    /// anteriormente registradas são preservadas.
     ///
     /// Os erros de validação identificam os campos inválidos,
     /// incluindo o índice da série quando aplicável.
@@ -186,7 +209,7 @@ public class SessoesController(ISessaoService sessaoService) : ControllerBase
     /// <param name="id">Id da sessão.</param>
     /// <param name="series">Séries executadas.</param>
     /// <response code="200">Sessão com os registros atualizados.</response>
-    /// <response code="400">Dados inválidos, séries duplicadas ou pertencentes a outro treino.</response>
+    /// <response code="400">Dados inválidos, séries duplicadas, séries de outro treino, planejamento alterado ou sem identificação original.</response>
     /// <response code="401">Token ausente ou inválido.</response>
     /// <response code="404">Sessão ou treino inexistente, excluído ou de outra usuária.</response>
     [HttpPost("{id:int}/series")]

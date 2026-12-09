@@ -56,7 +56,8 @@ public class SessaoService(
         {
             UsuarioId = usuarioId,
             TreinoId = treino.Id,
-            DataHora = DateTime.UtcNow
+            DataHora = DateTime.UtcNow,
+            IdentificacaoPlanoOriginal = IdentificarPlano(itens)
         };
 
         var registros = CriarRegistros(
@@ -89,6 +90,8 @@ public class SessaoService(
 
         var itens = await treinoRepository.GetItensAsync([treino.Id]);
 
+        ValidarPlanoOriginal(sessao, itens);
+
         var registrosExistentes =
             await sessaoRepository.GetRegistrosAsync(
                 [sessao.Id], usuarioId);
@@ -106,6 +109,41 @@ public class SessaoService(
         }
 
         return await ObterAsync(sessao.Id, usuarioId);
+    }
+
+    // Identifica os itens existentes no planejamento.
+    private static string IdentificarPlano(
+        IEnumerable<TreinoItem> itens)
+    {
+        return string.Join(",",
+            itens.OrderBy(i => i.Id)
+                .Select(i => i.Id.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    // Impede novos registros quando o planejamento foi alterado.
+    private static void ValidarPlanoOriginal(
+        Sessao sessao,
+        List<TreinoItem> itens)
+    {
+        if (sessao.IdentificacaoPlanoOriginal is null)
+        {
+            throw new ValidacaoException(
+                "Series",
+                "Não foi possível identificar o planejamento original desta sessão. Inicie uma nova sessão para registrar novas séries.");
+        }
+
+        var identificacaoAtual = IdentificarPlano(itens);
+
+        if (!string.Equals(
+            sessao.IdentificacaoPlanoOriginal,
+            identificacaoAtual,
+            StringComparison.Ordinal))
+        {
+            throw new ValidacaoException(
+                "Series",
+                "O treino foi alterado após o início desta sessão. Inicie uma nova sessão para registrar novas séries.");
+        }
     }
 
     // Sessão inexistente ou de outra usuária retorna 404.
